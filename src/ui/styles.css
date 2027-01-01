@@ -74,6 +74,19 @@ main {
   background: none;
 }
 
+.dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+[data-state="on"] .dot {
+  background: #22c55e;
+}
+[data-state="off"] .dot {
+  background: var(--destructive);
+}
+
 #chart {
   width: 100%;
   height: 10rem;
