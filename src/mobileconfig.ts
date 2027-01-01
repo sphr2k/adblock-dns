@@ -1,6 +1,9 @@
 /**
  * Apple configuration profile that makes iOS / iPadOS / macOS send every DNS
  * query to this resolver over HTTPS, on Wi-Fi and mobile data alike.
+ *
+ * macOS 26.1 and later refuse DNS settings in a user profile ("The VPN service
+ * could not be created"), hence the system scope. iOS ignores it.
  */
 
 const escapeXml = (value: string) =>
@@ -44,6 +47,8 @@ export function buildMobileConfig(serverUrl: string, deviceName: string, host: s
   <string>${escapeXml(id)}.profile.${name}</string>
   <key>PayloadRemovalDisallowed</key>
   <false/>
+  <key>PayloadScope</key>
+  <string>System</string>
   <key>PayloadType</key>
   <string>Configuration</string>
   <key>PayloadUUID</key>

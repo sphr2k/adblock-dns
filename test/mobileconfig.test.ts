@@ -9,4 +9,9 @@ describe("buildMobileConfig", () => {
     expect(xml).toContain("https://dns.test/dns-query/a&amp;b");
     expect(xml).not.toContain("a&b<");
   });
+
+  it("is scoped to the system, which macOS requires for DNS settings", () => {
+    const xml = buildMobileConfig("https://dns.test/dns-query/abc123", "mac", "dns.test");
+    expect(xml).toMatch(/<key>PayloadScope<\/key>\s*<string>System<\/string>/);
+  });
 });
