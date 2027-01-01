@@ -9,12 +9,10 @@ import { fetchMissingLists, getListMeta, refreshLists } from "./lists-store";
 import { buildMobileConfig } from "./mobileconfig";
 import { findProbe, noteProbe } from "./probe";
 import { loadSettings, readSettings, saveSettings, type Settings, UPSTREAMS } from "./settings";
-import { flush, pruneOldStats, recentLogs, StatsBuffer, summary } from "./stats";
+import { recentLogs, record, summary } from "./stats";
 
 const DNS_MESSAGE = "application/dns-message";
 const MAX_DNS_MESSAGE = 4096;
-
-const stats = new StatsBuffer();
 
 const json = (data: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(data), {
@@ -42,7 +40,7 @@ async function readDnsMessage(request: Request, url: URL): Promise<Uint8Array | 
   return null;
 }
 
-async function handleDnsQuery(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+async function handleDnsQuery(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
   const device = await findDevice(env, url.pathname.slice("/dns-query/".length));
   if (!device) return new Response("Unknown device", { status: 403 });
 
@@ -80,19 +78,12 @@ async function handleDnsQuery(request: Request, url: URL, env: WorkerEnv, ctx: E
     if (!verdict.reason) verdict = await decideAliases(env, parseAliases(answer), settings);
   }
 
-  if (env.DB) {
-    stats.record(
-      {
-        device,
-        domain: question.name,
-        blocked: verdict.blocked,
-        reason: verdict.blocked ? (verdict.reason === "blocklist" ? verdict.list : "denylist") : verdict.reason,
-        at: Date.now(),
-      },
-      settings.logAllowed,
-    );
-    if (stats.shouldFlush()) ctx.waitUntil(flush(env.DB, stats).catch((e) => console.error("stats flush", e)));
-  }
+  record(env, {
+    device,
+    domain: question.name,
+    blocked: verdict.blocked,
+    reason: (verdict.reason === "blocklist" ? verdict.list : verdict.reason) ?? "",
+  });
 
   return verdict.blocked || !answer
     ? new Response(buildBlockedResponse(message, question, settings.blockMode), {
@@ -122,8 +113,6 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
   if (!isFromDashboard(request, url)) return errorJson(403, "Not from the dashboard");
 
   switch (route) {
-    case "GET /api/session":
-      return json({ ok: true, analytics: Boolean(env.DB) });
     case "GET /api/settings":
       return json(await readSettings(env));
     case "PUT /api/settings": {
@@ -159,21 +148,15 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
       return json({ domain, ...(await decide(env, domain, await loadSettings(env))) });
     }
     case "GET /api/stats": {
-      if (!env.DB) return errorJson(501, "Analytics database not configured");
-      if (stats.shouldFlush(Number.MAX_SAFE_INTEGER)) await flush(env.DB, stats);
-      const hours = Math.min(24 * 30, Math.max(1, Number(url.searchParams.get("hours")) || 24));
-      return json(await summary(env.DB, hours));
+      const hours = Math.min(24 * 90, Math.max(1, Math.round(Number(url.searchParams.get("hours"))) || 24));
+      return json(await summary(env, hours));
     }
     case "GET /api/logs": {
-      if (!env.DB) return errorJson(501, "Analytics database not configured");
-      if (stats.shouldFlush(Number.MAX_SAFE_INTEGER)) await flush(env.DB, stats);
       const status = url.searchParams.get("status");
       return json(
-        await recentLogs(env.DB, {
+        await recentLogs(env, {
           blocked: status === "blocked" ? true : status === "allowed" ? false : undefined,
           search: url.searchParams.get("q") ?? undefined,
-          device: url.searchParams.get("device") ?? undefined,
-          limit: Number(url.searchParams.get("limit")) || 100,
         }),
       );
     }
@@ -183,10 +166,10 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
 }
 
 export default {
-  async fetch(request, env, ctx): Promise<Response> {
+  async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     try {
-      if (url.pathname.startsWith("/dns-query/")) return await handleDnsQuery(request, url, env, ctx);
+      if (url.pathname.startsWith("/dns-query/")) return await handleDnsQuery(request, url, env);
       if (url.pathname === "/apple.mobileconfig") return await handleMobileConfig(url, env);
       if (url.pathname.startsWith("/api/")) return await handleApi(request, url, env);
       return new Response("Not found", { status: 404 });
@@ -199,9 +182,5 @@ export default {
   async scheduled(_event, env): Promise<void> {
     const settings = await readSettings(env);
     console.log("lists refreshed", JSON.stringify(await refreshLists(env, settings.lists)));
-    if (env.DB) {
-      await flush(env.DB, stats);
-      await pruneOldStats(env.DB, settings.retentionDays);
-    }
   },
 } satisfies ExportedHandler<WorkerEnv>;

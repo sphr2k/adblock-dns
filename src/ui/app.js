@@ -92,12 +92,10 @@ const fill = (container, rows, empty) =>
   container.replaceChildren(...(rows.length ? rows : [el("p", { class: "muted" }, empty)]));
 
 async function start() {
-  const { analytics } = await api("GET", "/api/session");
-  for (const node of $$("[data-analytics]")) node.hidden = !analytics;
   settings = await api("GET", "/api/settings");
   $("app").hidden = false;
   const tab = $(`tab-${location.hash.slice(1)}`);
-  (tab && !tab.hidden ? tab : $("tab-devices")).click();
+  (tab ?? $("tab-devices")).click();
 }
 
 const panels = {
@@ -285,10 +283,10 @@ function renderCounts(container, rows, label, value) {
 }
 
 async function renderLogs() {
-  const query = new URLSearchParams({ q: $("logs-q").value, status: $("logs-status").value, limit: "200" });
+  const query = new URLSearchParams({ q: $("logs-q").value, status: $("logs-status").value });
   const rows = await api("GET", `/api/logs?${query}`);
   const line = (row) => {
-    const text = [row.device, row.reason, `${number(row.hits)}×`, ago(row.last_seen)].filter(Boolean).join(" · ");
+    const text = [row.device, row.reason, `${number(row.hits)}×`, ago(row.at)].filter(Boolean).join(" · ");
     const [kind, label] = row.blocked ? ["allow", "Allow"] : ["deny", "Block"];
     const change = button(label, async () => {
       await addDomain(kind, row.domain);
@@ -300,8 +298,7 @@ async function renderLogs() {
 }
 
 async function renderSettings() {
-  for (const id of ["blockMode", "upstream", "retentionDays"]) $(id).value = settings[id];
-  $("logAllowed").checked = settings.logAllowed;
+  for (const id of ["blockMode", "upstream"]) $(id).value = settings[id];
 }
 
 $("tabs").addEventListener("click", (event) => {
@@ -370,8 +367,6 @@ onSubmit($("settings-form"), async () => {
   await save({
     blockMode: $("blockMode").value,
     upstream: $("upstream").value,
-    retentionDays: Number($("retentionDays").value),
-    logAllowed: $("logAllowed").checked,
   });
   toast("success", "Saved");
 });

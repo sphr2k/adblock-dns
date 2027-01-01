@@ -6,19 +6,20 @@ Private DNS over HTTPS with blocklists on Cloudflare Workers, with a dashboard. 
 - **Blocklists:** HaGeZi Multi PRO and OISD big by default, more in [`catalog.json`](src/catalog.json). The cron trigger downloads the enabled lists, sorts them and stores them in KV. A running Worker keeps them in memory, about 9 MB for the two.
 - **Blocking:** a listed domain with all its subdomains, and names that redirect to one (CNAME cloaking). The allowlist wins over everything.
 - **Connection:** the dashboard shows whether the browser uses the resolver, and as which device. It looks up a random name under `adblock-dns.test` and asks the Worker who did that.
-- **Queries are not stored.** Analytics and logs need a D1 database as binding `DB`. Without it, the dashboard hides them.
+- **Logs and analytics:** every query is written to [Workers Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/) with device, domain and verdict, never with the key. Cloudflare keeps it for three months. The dashboard reads it with SQL through a binding, so there is no database and no API token.
 
 What differs from upstream: keys for devices, OISD, lists built by the Worker instead of GitHub Pages, CNAME cloaking, and a dashboard with [Basecoat](https://basecoatui.com).
 
 ## Bindings
 
-| Name            | Type         |                                       |
-| --------------- | ------------ | ------------------------------------- |
-| `STORE`         | KV namespace | Lists, settings and devices           |
-| `ACCESS_AUD`    | Text         | Audience of the Access application    |
-| `ACCESS_ISSUER` | Text         | `https://<team>.cloudflareaccess.com` |
-| `ASSETS`        | Assets       | Dashboard                             |
-| `DB`            | D1, optional | Analytics and logs                    |
+| Name            | Type                                   |                                       |
+| --------------- | -------------------------------------- | ------------------------------------- |
+| `STORE`         | KV namespace                           | Lists, settings and devices           |
+| `ACCESS_AUD`    | Text                                   | Audience of the Access application    |
+| `ACCESS_ISSUER` | Text                                   | `https://<team>.cloudflareaccess.com` |
+| `ASSETS`        | Assets                                 | Dashboard                             |
+| `QUERIES`       | Analytics Engine dataset `adblock_dns` | Log of the queries                    |
+| `ANALYTICS`     | Analytics SQL                          | Reads the log                         |
 
 Add a daily cron trigger, and keep invocation logs off: the path of a query contains the key of the device.
 
