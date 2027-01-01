@@ -32,7 +32,10 @@ Devices cannot sign in, their key is in the address. Make `/dns-query/*` and `/a
 
 ```sh
 mise run check
-bunx cf dev # without login
+bunx cf dev     # without login
+mise run deploy # working copy to dns.janw.eu, without a release
 ```
+
+The next release replaces what `mise run deploy` put live.
 
 Merges to `main` are built and released by [sphr2k/ci](https://github.com/sphr2k/ci).
