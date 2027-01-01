@@ -30,7 +30,7 @@
 
         <div role="tabpanel" id="devices" aria-labelledby="tab-devices">
           <article class="item" data-variant="outline" id="connection" role="status">
-            <figure><span class="dot"></span></figure>
+            <figure><span class="status-dot"></span></figure>
             <section>
               <h2></h2>
               <p></p>
@@ -57,8 +57,8 @@
                 />
                 <button class="btn">Add device</button>
               </form>
-              <div class="item-group" id="device-list"></div>
             </section>
+            <ol class="item-group" id="device-list"></ol>
           </div>
           <div class="card">
             <header>
@@ -78,13 +78,13 @@
                 />
                 <button class="btn" data-variant="outline">Check</button>
               </form>
-              <p class="bar" id="test-result" role="status"></p>
             </section>
+            <ol class="item-group" id="test-result" role="status" hidden></ol>
           </div>
         </div>
 
         <div role="tabpanel" id="blocklists" aria-labelledby="tab-blocklists" hidden>
-          <div class="card list">
+          <div class="card">
             <header>
               <h2>Blocklists</h2>
               <p>Block ads and trackers. Lists update automatically every day.</p>
@@ -92,16 +92,16 @@
                 <button class="btn" data-variant="outline" data-size="sm" id="refresh-lists">Update now</button>
               </div>
             </header>
-            <ol id="list-list"></ol>
-            <button class="btn" type="button" data-size="sm" id="add-list">Add a blocklist</button>
+            <ol class="item-group" id="list-list"></ol>
+            <footer><button class="btn" type="button" data-size="sm" id="add-list">Add a blocklist</button></footer>
           </div>
-          <div class="card list">
+          <div class="card">
             <header>
               <h2>Native tracking</h2>
               <p>Blocks what the makers of devices collect at the level of the operating system.</p>
             </header>
-            <ol id="native-list"></ol>
-            <button class="btn" type="button" data-size="sm" id="add-native">Add</button>
+            <ol class="item-group" id="native-list"></ol>
+            <footer><button class="btn" type="button" data-size="sm" id="add-native">Add</button></footer>
           </div>
         </div>
 
@@ -123,8 +123,8 @@
                 />
                 <button class="btn">Allow</button>
               </form>
-              <div class="item-group" data-list="allow"></div>
             </section>
+            <ol class="item-group" data-list="allow"></ol>
           </div>
         </div>
 
@@ -146,8 +146,8 @@
                 />
                 <button class="btn">Block</button>
               </form>
-              <div class="item-group" data-list="deny"></div>
             </section>
+            <ol class="item-group" data-list="deny"></ol>
           </div>
         </div>
 
@@ -163,101 +163,137 @@
               <option value="2160">Last 3 months</option>
             </select>
           </div>
-          <div class="stats">
-            <p class="card"><strong id="total">–</strong>queries</p>
-            <p class="card"><strong class="bad" id="blocked">–</strong>blocked queries</p>
-            <p class="card"><strong class="muted" id="share">–</strong>of queries blocked</p>
-          </div>
-          <div class="card queries">
+          <dl class="stat-group">
+            <div class="card stat">
+              <dt>queries</dt>
+              <dd id="total">–</dd>
+            </div>
+            <div class="card stat" data-variant="destructive">
+              <dt>blocked queries</dt>
+              <dd id="blocked">–</dd>
+            </div>
+            <div class="card stat" data-variant="muted">
+              <dt>of queries blocked</dt>
+              <dd id="share">–</dd>
+            </div>
+          </dl>
+          <div class="card">
             <header>
               <h2>Queries</h2>
-              <p class="bar"><i class="all"></i>All <i class="blocked"></i>Blocked</p>
+              <p>Queries over time.</p>
             </header>
-            <div
-              id="chart"
-              tabindex="0"
-              role="group"
-              aria-label="Queries over time. Use the arrow keys to read values."
-            >
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <p id="reading" role="status" hidden></p>
-            </div>
-            <p class="bar muted axis"><span class="grow" id="chart-start"></span><span id="chart-end"></span></p>
+            <section>
+              <div>
+                <canvas
+                  class="chart"
+                  id="chart"
+                  tabindex="0"
+                  role="img"
+                  aria-label="Queries over time. Use the arrow keys to read values."
+                ></canvas>
+              </div>
+            </section>
           </div>
           <div class="grid">
-            <div class="card list">
+            <div class="card">
               <header>
                 <h2>Resolved domains</h2>
                 <p>Allowed, because no list contains them or the allowlist does.</p>
               </header>
-              <ol id="top-allowed"></ol>
+              <ol class="item-group" id="top-allowed"></ol>
             </div>
-            <div class="card list">
+            <div class="card">
               <header>
                 <h2>Blocked domains</h2>
                 <p>Blocked by a blocklist or the denylist.</p>
               </header>
-              <ol id="top-blocked"></ol>
+              <ol class="item-group" id="top-blocked"></ol>
             </div>
-            <div class="card list">
+            <div class="card">
               <header>
                 <h2>Reasons for blocking</h2>
                 <p>The lists that blocked the most queries.</p>
               </header>
-              <ol id="top-reasons"></ol>
+              <ol class="item-group" id="top-reasons"></ol>
             </div>
-            <div class="card list">
+            <div class="card">
               <header>
                 <h2>Devices</h2>
                 <p>Devices making the queries.</p>
               </header>
-              <ol id="top-devices"></ol>
+              <ol class="item-group" id="top-devices"></ol>
             </div>
-            <div class="card list">
+            <div class="card">
               <header>
                 <h2>Root domains</h2>
                 <p>All queries for a domain and its subdomains.</p>
               </header>
-              <ol id="top-roots"></ol>
+              <ol class="item-group" id="top-roots"></ol>
             </div>
           </div>
         </div>
 
         <div role="tabpanel" id="logs" aria-labelledby="tab-logs" hidden>
           <div class="bar"><select class="select" id="logs-device" aria-label="Device" data-devices></select></div>
-          <div class="card list">
-            <form class="bar" id="logs-form">
-              <input class="input grow" type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
-              <button
-                class="btn"
-                type="button"
-                data-variant="ghost"
-                data-size="icon"
-                id="logs-options"
-                aria-label="Options"
-                title="Options"
-                aria-expanded="false"
-                aria-controls="logs-filter"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M3 6h3M10 6h11M3 12h11M18 12h3M3 18h3M10 18h11" />
-                  <circle cx="8" cy="6" r="2" />
-                  <circle cx="16" cy="12" r="2" />
-                  <circle cx="8" cy="18" r="2" />
-                </svg>
-              </button>
-              <button class="btn" data-variant="ghost" data-size="icon" aria-label="Refresh" title="Refresh">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
-                </svg>
-              </button>
-              <label class="bar" id="logs-filter" hidden>
-                <input class="input" type="checkbox" role="switch" id="logs-blocked" />
-                Blocked queries only
-              </label>
-            </form>
-            <ol id="log-list"></ol>
-            <button class="btn" type="button" data-variant="ghost" id="logs-more" hidden>Load more</button>
+          <div class="card">
+            <section>
+              <form class="bar" id="logs-form">
+                <div class="input-group grow">
+                  <span data-align="start"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" /></svg
+                  ></span>
+                  <input type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
+                </div>
+                <div class="dropdown-menu" id="logs-options">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-variant="ghost"
+                    data-size="icon"
+                    aria-label="Options"
+                    title="Options"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M3 6h3M10 6h11M3 12h11M18 12h3M3 18h3M10 18h11" />
+                      <circle cx="8" cy="6" r="2" />
+                      <circle cx="16" cy="12" r="2" />
+                      <circle cx="8" cy="18" r="2" />
+                    </svg>
+                  </button>
+                  <div data-popover data-align="end" aria-hidden="true">
+                    <div role="menu">
+                      <button type="button" role="menuitemcheckbox" id="logs-blocked" aria-checked="false">
+                        Blocked queries only
+                        <span data-indicator>
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            aria-hidden="true"
+                          >
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <button class="btn" data-variant="ghost" data-size="icon" aria-label="Refresh" title="Refresh">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
+                  </svg>
+                </button>
+              </form>
+            </section>
+            <ol class="item-group" id="log-list"></ol>
+            <footer id="logs-footer" hidden>
+              <button class="btn" type="button" data-variant="outline" data-size="sm" id="logs-more">Load more</button>
+            </footer>
           </div>
         </div>
 
@@ -295,9 +331,11 @@
           <p id="added-text">This address is the key of the device and is shown only once. It works within a minute.</p>
         </header>
         <section>
-          <div class="bar">
-            <input class="input grow" id="address" aria-label="Address" readonly />
-            <button class="btn" type="button" data-variant="outline" id="copy">Copy</button>
+          <div class="input-group">
+            <input id="address" aria-label="Address" readonly />
+            <span data-align="end">
+              <button class="btn" type="button" data-variant="ghost" data-size="xs" id="copy">Copy</button>
+            </span>
           </div>
           <p class="muted">
             iPhone, iPad and Mac: open the profile on the device itself, then install it under Settings → General → VPN
@@ -319,9 +357,16 @@
     <dialog class="dialog" id="picker" aria-labelledby="picker-title">
       <div>
         <header><h2 id="picker-title"></h2></header>
-        <section class="list">
-          <input class="input" type="search" id="picker-q" aria-label="Search lists" placeholder="Search lists" />
-          <ol id="picker-list"></ol>
+        <section>
+          <div class="input-group">
+            <span data-align="start"
+              ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" /></svg
+            ></span>
+            <input type="search" id="picker-q" aria-label="Search lists" placeholder="Search lists" />
+          </div>
+          <ol class="item-group" id="picker-list"></ol>
         </section>
         <button type="button" id="picker-close" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

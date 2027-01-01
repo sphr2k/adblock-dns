@@ -1,0 +1,140 @@
+/*
+ * What Basecoat lacks, built like Basecoat: in its layer, from its tokens, with data attributes for variants.
+ */
+@layer components {
+  /* Item: names and texts wrap, because a domain can be long. */
+  .item > section {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .item > section > p {
+    -webkit-line-clamp: none;
+  }
+  .item > section + section {
+    text-align: end;
+  }
+  .item > section + section > :is(h3, p) {
+    width: auto;
+    justify-content: end;
+    text-align: end;
+  }
+
+  /* Item with a colored edge. */
+  .item[data-accent] {
+    box-shadow: inset 3px 0 var(--item-accent);
+  }
+  .item[data-accent="primary"] {
+    --item-accent: var(--chart-2);
+  }
+  .item[data-accent="destructive"] {
+    --item-accent: var(--destructive);
+  }
+
+  /* Card with an item group: the items go from edge to edge. */
+  .card:has(> .item-group) > .item-group {
+    gap: 0;
+  }
+  .card:has(> .item-group:last-child),
+  .card:has(> .item-group + [hidden]:last-child) {
+    padding-bottom: 0;
+  }
+  .card > .item-group > .item {
+    flex-wrap: nowrap;
+    padding-inline: 1.5rem;
+    border-width: 1px 0 0;
+    border-color: var(--border);
+    border-radius: 0;
+  }
+  .card > .item-group > .empty {
+    padding: 1.5rem;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+  }
+  /* A menu can be taller than the rest of the card. */
+  .card:has(> .item-group .dropdown-menu) {
+    overflow: visible;
+  }
+  .card:has(> .item-group .dropdown-menu) > .item-group:not(:has(+ :not([hidden]))) > .item:last-child {
+    border-end-start-radius: var(--radius-xl);
+  }
+
+  /* Favicon */
+  .favicon {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
+  }
+  .favicon[data-state="missing"] {
+    visibility: hidden;
+  }
+  /* Some icons are black. */
+  .dark .favicon {
+    filter: drop-shadow(0 0 1px var(--muted-foreground));
+  }
+  .item[data-size] > figure:has(> .favicon) {
+    width: 1rem;
+    height: 1rem;
+    overflow: visible;
+    border-radius: 0;
+    align-self: center;
+    translate: none;
+  }
+
+  /* Stat: a card with one number. */
+  .stat-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .card.stat {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 0;
+    padding: 1.25rem 0.5rem;
+    text-align: center;
+  }
+  .stat > dt {
+    color: var(--muted-foreground);
+  }
+  .stat > dd {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat[data-variant="destructive"] > dd {
+    color: var(--destructive);
+  }
+  .stat[data-variant="muted"] > dd {
+    color: var(--muted-foreground);
+  }
+  @media (max-width: 40rem) {
+    .stat-group {
+      gap: 0.5rem;
+    }
+    .stat > dd {
+      font-size: 1.25rem;
+    }
+  }
+
+  /* Status dot */
+  .status-dot {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: var(--muted-foreground);
+  }
+  .status-dot[data-state="on"] {
+    background: #22c55e;
+  }
+  .status-dot[data-state="off"] {
+    background: var(--destructive);
+  }
+
+  /* Chart in a card: as wide as the card, not as high. */
+  .card .chart {
+    aspect-ratio: auto;
+    height: 14rem;
+  }
+}

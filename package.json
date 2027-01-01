@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "basecoat-css": "1.5.2",
+    "chart.js": "4.6.4",
     "jose": "6.3.1"
   },
   "devDependencies": {

@@ -1,10 +1,16 @@
-// The package exports only the Tailwind source, not this finished stylesheet.
-import "../../node_modules/basecoat-css/dist/basecoat.cdn.min.css";
+import {
+  areaChart,
+  badge,
+  button as plainButton,
+  el,
+  favicon,
+  fill,
+  iconButton,
+  item,
+  menu,
+  menuItem,
+} from "./components";
 import "./styles.css";
-import "basecoat-css/basecoat";
-import "basecoat-css/dropdown-menu";
-import "basecoat-css/tabs";
-import "basecoat-css/toast";
 import { rootDomain } from "../root-domain";
 
 const $ = (id) => document.getElementById(id);
@@ -63,53 +69,11 @@ const ago = (time) => {
   return format.format(-Math.round(minutes / 1440), "day");
 };
 
-function el(tag, attributes = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    if (typeof value === "function") node[name] = value;
-    else node.setAttribute(name, value);
-  }
-  node.append(...children);
+/** A button that is off while its work runs. */
+function button(label, work, variant) {
+  const node = plainButton(label, () => run(node, work), variant);
   return node;
 }
-
-function icon(path) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  const look = {
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": "2",
-    "stroke-linecap": "round",
-  };
-  for (const [name, value] of Object.entries(look)) svg.setAttribute(name, value);
-  svg.setAttribute("aria-hidden", "true");
-  line.setAttribute("d", path);
-  svg.append(line);
-  return svg;
-}
-
-const button = (label, work, variant = "outline") => {
-  const node = el("button", { type: "button", class: "btn", "data-variant": variant, "data-size": "sm" }, label);
-  node.onclick = () => run(node, work);
-  return node;
-};
-const badge = (blocked) =>
-  el(
-    "span",
-    { class: "badge", "data-variant": blocked ? "destructive" : "secondary" },
-    blocked ? "Blocked" : "Allowed",
-  );
-const item = (title, text, ...actions) =>
-  el(
-    "article",
-    { class: "item", "data-variant": "outline", "data-size": "sm" },
-    el("section", {}, el("h3", {}, title), ...(text ? [el("p", {}, text)] : [])),
-    el("aside", {}, ...actions),
-  );
-const fill = (container, rows, empty) =>
-  container.replaceChildren(...(rows.length ? rows : [el("p", { class: "muted" }, empty)]));
 
 async function start() {
   settings = await api("GET", "/api/settings");
@@ -144,7 +108,7 @@ async function findConnection() {
 }
 
 function showConnection(state, title, text) {
-  $("connection").dataset.state = state;
+  $("connection").querySelector(".status-dot").dataset.state = state;
   $("connection").querySelector("h2").textContent = title;
   $("connection").querySelector("p").textContent = text;
 }
@@ -176,13 +140,7 @@ async function renderDevices() {
   const names = await api("GET", "/api/devices");
   fill(
     $("device-list"),
-    names.map((name) =>
-      item(
-        name,
-        "",
-        button("Remove", () => removeDevice(name)),
-      ),
-    ),
+    names.map((name) => item({ title: name, actions: [button("Remove", () => removeDevice(name))] })),
     "No devices yet.",
   );
 }
@@ -198,24 +156,18 @@ async function removeDevice(name) {
 }
 
 /** One list with what is known about it. */
-function listRow({ id, name, description, website, meta }, action) {
-  const details = [];
-  if (website) details.push(el("a", { href: website, target: "_blank", rel: "noreferrer" }, website.slice(8)), " • ");
-  details.push(
-    meta ? `${number(meta.count)} entries • Updated ${ago(Date.parse(meta.updatedAt))}` : "Not downloaded yet",
-  );
-  return el(
-    "li",
-    { class: `row ${settings.lists.includes(id) ? "active" : ""}` },
-    el(
-      "div",
-      { class: "grow" },
-      el("strong", {}, name),
-      el("p", { class: "muted" }, description),
-      el("small", { class: "muted" }, ...details),
-    ),
-    action,
-  );
+function listItem({ id, name, description, website, meta }, action, variant) {
+  const state = meta
+    ? `${number(meta.count)} entries • Updated ${ago(Date.parse(meta.updatedAt))}`
+    : "Not downloaded yet";
+  return item({
+    title: name,
+    text: description,
+    details: [el("a", { href: website, target: "_blank", rel: "noreferrer" }, website.slice(8)), ` • ${state}`],
+    actions: [action],
+    accent: settings.lists.includes(id) ? "primary" : undefined,
+    variant,
+  });
 }
 
 let catalog = [];
@@ -227,11 +179,10 @@ async function renderLists() {
     catalog
       .filter((list) => isNative(list) === native && settings.lists.includes(list.id))
       .map((list) => {
-        const remove = button("", () => toggleList(list.id), "ghost");
-        remove.append(icon("M18 6 6 18M6 6l12 12"));
-        remove.dataset.size = "icon-sm";
-        remove.setAttribute("aria-label", `Remove ${list.name}`);
-        return listRow(list, remove);
+        const remove = iconButton("close", `Remove ${list.name}`, {
+          onclick: () => run(remove, () => toggleList(list.id)),
+        });
+        return listItem(list, remove);
       });
   fill($("list-list"), rows(false), "No blocklist. Only the denylist blocks.");
   fill($("native-list"), rows(true), "Nothing added.");
@@ -256,7 +207,8 @@ function renderPicker() {
         await toggleList(list.id);
         renderPicker();
       };
-      return listRow(list, button(active ? "Remove" : "Add", change, active ? "destructive" : "primary"));
+      const action = button(active ? "Remove" : "Add", change, active ? "destructive" : "primary");
+      return listItem(list, action, "outline");
     });
   fill($("picker-list"), rows, "Nothing found.");
 }
@@ -286,13 +238,7 @@ async function renderDomains(kind) {
   };
   fill(
     $$(`[data-list=${kind}]`)[0],
-    settings[kind].map((domain) =>
-      item(
-        domain,
-        "",
-        button("Remove", () => remove(domain)),
-      ),
-    ),
+    settings[kind].map((domain) => item({ title: domain, actions: [button("Remove", () => remove(domain))] })),
     "Empty.",
   );
 }
@@ -302,13 +248,6 @@ function domainName(domain) {
   const root = rootDomain(domain);
   const rest = domain.slice(0, -root.length);
   return el("span", { class: "name" }, ...(rest ? [el("span", { class: "muted" }, rest)] : []), root);
-}
-
-function siteIcon(domain) {
-  const image = el("img", { class: "site", alt: "", loading: "lazy" });
-  image.onerror = () => image.classList.add("none");
-  image.src = `/api/icon?domain=${rootDomain(domain)}`;
-  return image;
 }
 
 const reasonName = (reason) =>
@@ -335,30 +274,29 @@ async function renderAnalytics() {
   $("blocked").textContent = number(blocked);
   $("share").textContent = `${(total ? (blocked / total) * 100 : 0).toFixed(1)}%`;
   drawChart(data.series, hours);
-  const list = (id, rows, label, state = "") =>
+  const list = (id, rows, describe) =>
     fill(
       $(id),
       rows.map(({ name, hits }) =>
-        el("li", { class: `row ${state}` }, ...label(name), el("span", { class: "muted" }, number(hits))),
+        item({ ...describe(name), actions: [el("span", { class: "muted" }, number(hits))] }),
       ),
       "No data yet.",
     );
-  const text = (value) => [el("span", { class: "name" }, value)];
-  const domain = (name) => [siteIcon(name), ...text(name)];
+  const domain = (name) => ({ media: favicon(rootDomain(name)), title: name });
   list("top-allowed", data.allowed, domain);
-  list("top-blocked", data.blocked, domain, "blocked");
-  list("top-reasons", data.reasons, (reason) => text(reasonName(reason)));
-  list("top-devices", data.devices, text);
-  list("top-roots", data.roots, (name) => [siteIcon(name), domainName(`*.${name}`)]);
+  list("top-blocked", data.blocked, (name) => ({ ...domain(name), accent: "destructive" }));
+  list("top-reasons", data.reasons, (reason) => ({ title: reasonName(reason) }));
+  list("top-devices", data.devices, (name) => ({ title: name }));
+  list("top-roots", data.roots, (name) => ({ ...domain(name), title: domainName(`*.${name}`) }));
 }
 
-let points = [];
 function drawChart(series, hours) {
   const daily = hours > 48;
   const size = daily ? 24 : 1;
   const now = Math.floor(Date.now() / 3_600_000);
-  points = Array.from({ length: hours / size }, (_, i) => ({
-    at: (now - (hours / size - 1 - i) * size) * 3_600_000,
+  const format = new Intl.DateTimeFormat("en", daily ? { day: "numeric", month: "short" } : { timeStyle: "short" });
+  const points = Array.from({ length: hours / size }, (_, i) => ({
+    label: format.format((now - (hours / size - 1 - i) * size) * 3_600_000),
     total: 0,
     blocked: 0,
   }));
@@ -368,54 +306,10 @@ function drawChart(series, hours) {
     point.total += row.total;
     point.blocked += row.blocked;
   }
-  const format = new Intl.DateTimeFormat("en", daily ? { day: "numeric", month: "short" } : { timeStyle: "short" });
-  for (const point of points) point.label = format.format(point.at);
-
-  const highest = Math.max(1, ...points.map(({ total }) => total));
-  const x = (i) => (i / (points.length - 1)) * 100;
-  const y = (value) => 99 - (value / highest) * 95;
-  const line = (key) =>
-    points
-      .map((point, i) => {
-        if (!i) return `M0 ${y(point[key])}`;
-        const middle = (x(i - 1) + x(i)) / 2;
-        return `C${middle} ${y(points[i - 1][key])} ${middle} ${y(point[key])} ${x(i)} ${y(point[key])}`;
-      })
-      .join("");
-  const path = (name, d) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    node.setAttribute("class", name);
-    node.setAttribute("d", d);
-    return node;
-  };
-  $("chart").firstElementChild.replaceChildren(
-    ...["total", "blocked"].flatMap((key) => [
-      path(`${key} area`, `${line(key)}L100 100L0 100Z`),
-      path(`${key} line`, line(key)),
-    ]),
-    path("cursor", ""),
-  );
-  $("chart-start").textContent = points[0].label;
-  $("chart-end").textContent = points.at(-1).label;
-  readChart(null);
-}
-
-/** Shows the values at one point in time. */
-let reading = null;
-function readChart(i) {
-  reading = i;
-  const point = points[i];
-  $("reading").hidden = !point;
-  $("chart")
-    .querySelector(".cursor")
-    ?.setAttribute("d", point ? `M${(i / (points.length - 1)) * 100} 0V100` : "");
-  if (!point) return;
-  $("reading").replaceChildren(
-    el("strong", {}, number(point.total)),
-    " queries, ",
-    el("strong", {}, number(point.blocked)),
-    ` blocked · ${point.label}`,
-  );
+  areaChart($("chart"), points, {
+    total: { label: "All", color: "var(--chart-2)" },
+    blocked: { label: "Blocked", color: "var(--destructive)" },
+  });
 }
 
 /** Dims what is on the page while new data loads. */
@@ -431,59 +325,32 @@ async function busy(container, work) {
 /** True if the list contains the domain or one above it. */
 const covers = (list, domain) => list.some((rule) => domain === rule || domain.endsWith(`.${rule}`));
 
-function logRow(row) {
+function logItem(row) {
   const act = (kind, label) => {
     const change = async () => {
       await addDomain(kind, row.domain);
       toast("success", `${row.domain} is on the ${kind}list`);
       updateLogActions();
     };
-    const attributes = { type: "button", role: "menuitem", "data-kind": kind };
-    return el("button", { ...attributes, onclick: () => run(null, change) }, label);
+    return menuItem(label, () => run(null, change), { "data-kind": kind });
   };
-  const time = el("time", { class: "muted", title: new Date(row.at).toLocaleString() }, ago(row.at));
+  const time = el("time", { title: new Date(row.at).toLocaleString() }, ago(row.at));
   if (row.hits > 1) time.append(` · ${number(row.hits)}×`);
-  const node = el(
-    "li",
-    { class: `row ${row.blocked ? "blocked" : ""}` },
-    siteIcon(row.domain),
-    el(
-      "div",
-      { class: "grow" },
-      domainName(row.domain),
-      ...(row.reason ? [el("small", { class: "muted" }, reasonName(row.reason))] : []),
-    ),
-    el("div", { class: "from" }, row.device, time),
-    el(
-      "div",
-      { class: "dropdown-menu" },
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn",
-          "data-variant": "ghost",
-          "data-size": "icon-sm",
-          "aria-label": `Actions for ${row.domain}`,
-          "aria-haspopup": "menu",
-          "aria-expanded": "false",
-        },
-        icon("M12 5h.01M12 12h.01M12 19h.01"),
-      ),
-      el(
-        "div",
-        { "data-popover": "", "data-align": "end", "aria-hidden": "true" },
-        el("div", { role: "menu" }, act("deny", "Block"), act("allow", "Allow")),
-      ),
-    ),
-  );
+  const node = item({
+    media: favicon(rootDomain(row.domain)),
+    title: domainName(row.domain),
+    text: row.reason && reasonName(row.reason),
+    aside: [row.device, time],
+    actions: [menu(`Actions for ${row.domain}`, act("deny", "Block"), act("allow", "Allow"))],
+    accent: row.blocked ? "destructive" : undefined,
+  });
   Object.assign(node.dataset, { domain: row.domain, blocked: row.blocked ? "yes" : "" });
   return node;
 }
 
 /** Offers only what changes something. */
 function updateLogActions() {
-  for (const node of $$("#log-list > .row")) {
+  for (const node of $$("#log-list > .item")) {
     const { domain, blocked } = node.dataset;
     // The allowlist wins, so a domain on both lists is not blocked.
     const allowed = covers(settings.allow, domain);
@@ -496,17 +363,17 @@ function updateLogActions() {
 
 async function renderLogs(more = false) {
   if (!more) await renderDeviceFilters();
-  const offset = more ? $$("#log-list > .row").length : 0;
+  const offset = more ? $$("#log-list > .item").length : 0;
   const query = new URLSearchParams({
     q: $("logs-q").value,
-    status: $("logs-blocked").checked ? "blocked" : "",
+    status: $("logs-blocked").ariaChecked === "true" ? "blocked" : "",
     device: $("logs-device").value,
     offset,
   });
   const rows = await busy($("log-list"), () => api("GET", `/api/logs?${query}`));
-  if (more) $("log-list").append(...rows.map(logRow));
-  else fill($("log-list"), rows.map(logRow), "Nothing found.");
-  $("logs-more").hidden = rows.length < 100;
+  if (more) $("log-list").append(...rows.map(logItem));
+  else fill($("log-list"), rows.map(logItem), "Nothing found.");
+  $("logs-footer").hidden = rows.length < 100;
   updateLogActions();
 }
 
@@ -551,8 +418,10 @@ $("added").addEventListener("close", () => {
 
 onSubmit($("test-form"), async () => {
   const verdict = await api("GET", `/api/test?domain=${encodeURIComponent($("test-domain").value)}`);
-  const why = verdict.reason ? `${verdict.list ?? verdict.reason}, rule ${verdict.rule}` : "on no list";
-  $("test-result").replaceChildren(badge(verdict.blocked), el("span", { class: "name" }, `${verdict.domain}: ${why}`));
+  const why = verdict.reason ? `${reasonName(verdict.list ?? verdict.reason)}, rule ${verdict.rule}` : "on no list";
+  const answer = verdict.blocked ? badge("Blocked", "destructive") : badge("Allowed", "secondary");
+  $("test-result").hidden = false;
+  fill($("test-result"), [item({ title: verdict.domain, text: why, actions: [answer] })]);
 });
 
 for (const form of $$("form[data-add]")) {
@@ -580,23 +449,12 @@ $("refresh-lists").onclick = () =>
   });
 
 for (const id of ["range", "stats-device"]) $(id).onchange = () => run(null, renderAnalytics);
-$("chart").onpointermove = ({ clientX }) => {
-  const { left, width } = $("chart").firstElementChild.getBoundingClientRect();
-  readChart(Math.min(points.length - 1, Math.max(0, Math.round(((clientX - left) / width) * (points.length - 1)))));
-};
-$("chart").onpointerleave = () => readChart(null);
-$("chart").onblur = () => readChart(null);
-$("chart").onkeydown = ({ key }) => {
-  const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
-  if (step) readChart(Math.min(points.length - 1, Math.max(0, (reading ?? points.length - 1 - step) + step)));
-};
 onSubmit($("logs-form"), () => renderLogs());
-$("logs-options").onclick = () => {
-  const open = $("logs-filter").hidden;
-  $("logs-filter").hidden = !open;
-  $("logs-options").setAttribute("aria-expanded", open);
-};
-for (const id of ["logs-device", "logs-blocked"]) $(id).onchange = () => run(null, renderLogs);
+$("logs-device").onchange = () => run(null, renderLogs);
+// The menu itself has already changed the check mark.
+$("logs-options").addEventListener("click", ({ target }) => {
+  if (target.closest("#logs-blocked")) void run(null, renderLogs);
+});
 $("logs-more").onclick = () => run($("logs-more"), () => renderLogs(true));
 onSubmit($("settings-form"), async () => {
   await save({
