@@ -66,6 +66,14 @@ main {
   -webkit-line-clamp: none;
 }
 
+/* Without the look that browsers give a popover. */
+.toaster {
+  top: auto;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
 #chart {
   width: 100%;
   height: 10rem;

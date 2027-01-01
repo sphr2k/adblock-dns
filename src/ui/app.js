@@ -14,7 +14,12 @@ const applyTheme = () => document.documentElement.classList.toggle("dark", dark.
 dark.addEventListener("change", applyTheme);
 applyTheme();
 
-const toast = (category, title, description) => $("toaster").toast({ category, title, description });
+function toast(category, title, description) {
+  // An open dialog covers the page. The popover that is shown last lies above the dialog.
+  $("toaster").hidePopover();
+  $("toaster").showPopover();
+  $("toaster").toast({ category, title, description });
+}
 
 /** Runs `work` with the button off and shows what goes wrong. */
 async function run(button, work) {
