@@ -1,4 +1,4 @@
-import { checkPassword, clearSessionCookie, createSessionCookie, isAuthenticated } from "./auth";
+import { isAuthenticated, isFromDashboard } from "./access";
 import catalog from "./catalog.json";
 import { addDevice, findDevice, listDevices, removeDevice } from "./devices";
 import { base64UrlDecode, buildBlockedResponse, DnsParseError, parseAliases, parseQuestion } from "./dns";
@@ -111,17 +111,8 @@ async function handleMobileConfig(url: URL, env: WorkerEnv): Promise<Response> {
 async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
   const route = `${request.method} ${url.pathname}`;
 
-  if (route === "POST /api/login") {
-    if (!env.ADMIN_PASSWORD) return errorJson(503, "ADMIN_PASSWORD is not configured");
-    const body = (await request.json().catch(() => ({}))) as { password?: unknown };
-    if (!(await checkPassword(body.password, env.ADMIN_PASSWORD))) return errorJson(401, "Wrong password");
-    return json({ ok: true }, { headers: { "set-cookie": await createSessionCookie(env.ADMIN_PASSWORD) } });
-  }
-  if (route === "POST /api/logout") {
-    return json({ ok: true }, { headers: { "set-cookie": clearSessionCookie() } });
-  }
-
-  if (!(await isAuthenticated(request, env.ADMIN_PASSWORD))) return errorJson(401, "Not signed in");
+  if (!(await isAuthenticated(request, env))) return errorJson(401, "Not signed in");
+  if (!isFromDashboard(request, url)) return errorJson(403, "Not from the dashboard");
 
   switch (route) {
     case "GET /api/session":

@@ -5,7 +5,8 @@ import worker from "../src/index";
 import { clearListCache } from "../src/lists-store";
 import { resetSettingsCache } from "../src/settings";
 import type { RefreshResult as Refresh } from "../src/lists-store";
-import { ctx, makeEnv } from "./helpers";
+import { generateKeyPair } from "jose";
+import { ctx, ISSUER, jwks, makeEnv, signToken } from "./helpers";
 
 const ORIGIN = "https://dns.example.workers.dev";
 const toBase64Url = (bytes: Uint8Array) =>
@@ -43,6 +44,7 @@ beforeEach(() => {
   lists = { [HAGEZI]: "# title\nads.example.com\ndoubleclick.net\nx.doubleclick.net\n", [OISD]: "tracker.test\n" };
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
+    if (url === `${ISSUER}/cdn-cgi/access/certs`) return new Response(jwks);
     if (lists[url] !== undefined) return new Response(lists[url]);
     if (url.startsWith("https://cloudflare-dns.com/")) return new Response(upstreamAnswer);
     return new Response("missing", { status: 404 });
@@ -137,25 +139,39 @@ describe("DNS-over-HTTPS", () => {
 });
 
 describe("dashboard API", () => {
-  async function login(env: ReturnType<typeof makeEnv>) {
-    const response = await call(env, "/api/login", { method: "POST", body: JSON.stringify({ password: "hunter2" }) });
-    expect(response.status).toBe(200);
-    return response.headers.get("set-cookie")!.split(";")[0];
-  }
+  const login = async (token?: string) => ({
+    "cf-access-jwt-assertion": token ?? (await signToken()),
+    origin: ORIGIN,
+  });
 
-  it("requires the password", async () => {
+  it("admits only tokens that Access signed for this dashboard", async () => {
     const env = makeEnv();
-    expect((await call(env, "/api/settings")).status).toBe(401);
-    const wrong = await call(env, "/api/login", { method: "POST", body: JSON.stringify({ password: "nope" }) });
-    expect(wrong.status).toBe(401);
+    const status = async (headers: HeadersInit, on = env) => (await call(on, "/api/settings", { headers })).status;
+    expect(await status(await login())).toBe(200);
+    expect(await status({})).toBe(401);
+    expect(await status(await login("x.y.z"))).toBe(401);
+    expect(await status(await login(await signToken("other")))).toBe(401);
+    expect(await status(await login(await signToken(undefined, "https://evil.cloudflareaccess.com")))).toBe(401);
+    expect(await status(await login(await signToken(undefined, undefined, "-1h")))).toBe(401);
+    const stranger = (await generateKeyPair("RS256")).privateKey;
+    expect(await status(await login(await signToken(undefined, undefined, undefined, stranger)))).toBe(401);
+    expect(await status(await login(), makeEnv({ ACCESS_AUD: "" } as never))).toBe(401);
+  });
+
+  it("refuses changes from other sites", async () => {
+    const env = makeEnv();
+    for (const origin of ["https://evil.test", "null"]) {
+      const headers = { ...(await login()), origin };
+      expect((await call(env, "/api/devices?name=x", { method: "DELETE", headers })).status).toBe(403);
+    }
   });
 
   it("saves sanitised settings", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
+    const headers = await login();
     const response = await call(env, "/api/settings", {
       method: "PUT",
-      headers: { cookie },
+      headers,
       body: JSON.stringify({
         deny: ["HTTPS://Ads.Test/x", "not a domain"],
         lists: ["hagezi-pro", "nope"],
@@ -168,9 +184,9 @@ describe("dashboard API", () => {
 
   it("builds the enabled lists, skips unchanged ones and keeps the last good state", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
+    const headers = await login();
     const refresh = async () =>
-      (await (await call(env, "/api/lists/refresh", { method: "POST", headers: { cookie } })).json()) as Refresh;
+      (await (await call(env, "/api/lists/refresh", { method: "POST", headers })).json()) as Refresh;
     expect(await refresh()).toEqual({ updated: ["hagezi-pro", "oisd-big"], unchanged: [], failed: [] });
     expect(env.STORE.data.get("list:hagezi-pro")).toBe("ads.example.com\ndoubleclick.net");
 
@@ -179,7 +195,7 @@ describe("dashboard API", () => {
     expect(second).toMatchObject({ updated: [], unchanged: ["oisd-big"], failed: [{ id: "hagezi-pro" }] });
     expect(env.STORE.data.get("list:hagezi-pro")).toContain("doubleclick.net");
 
-    const test = await (await call(env, "/api/test?domain=x.ads.example.com", { headers: { cookie } })).json();
+    const test = await (await call(env, "/api/test?domain=x.ads.example.com", { headers })).json();
     expect(test).toMatchObject({ blocked: true, reason: "blocklist", list: "hagezi-pro" });
   });
 
@@ -191,27 +207,27 @@ describe("dashboard API", () => {
 
   it("adds a device with its lists and profile, and removes it", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
+    const headers = await login();
     const add = (name: string) =>
-      call(env, "/api/devices", { method: "POST", headers: { cookie }, body: JSON.stringify({ name }) });
+      call(env, "/api/devices", { method: "POST", headers, body: JSON.stringify({ name }) });
     const { key } = (await (await add("ipad")).json()) as { key: string };
     expect(env.STORE.data.has("list:oisd-big")).toBe(true);
     expect((await add("ipad")).status).toBe(400);
     expect((await add("Bad Name")).status).toBe(400);
-    expect(await (await call(env, "/api/devices", { headers: { cookie } })).json()).toEqual(["ipad"]);
+    expect(await (await call(env, "/api/devices", { headers })).json()).toEqual(["ipad"]);
 
     const profile = await call(env, `/apple.mobileconfig?key=${key}`);
     expect(profile.headers.get("content-type")).toBe("application/x-apple-aspen-config");
     expect(await profile.text()).toContain(`${ORIGIN}/dns-query/${key}`);
 
-    await call(env, "/api/devices?name=ipad", { method: "DELETE", headers: { cookie } });
+    await call(env, "/api/devices?name=ipad", { method: "DELETE", headers });
     expect((await call(env, `/apple.mobileconfig?key=${key}`)).status).toBe(403);
     expect((await call(env, "/apple.mobileconfig")).status).toBe(403);
   });
 
   it("reports analytics as unavailable without a database", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
-    expect((await call(env, "/api/stats", { headers: { cookie } })).status).toBe(501);
+    const headers = await login();
+    expect((await call(env, "/api/stats", { headers })).status).toBe(501);
   });
 });

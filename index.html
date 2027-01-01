@@ -9,23 +9,10 @@
     <script type="module" src="/src/ui/app.js"></script>
   </head>
   <body>
-    <main id="login" hidden>
-      <form class="card" id="login-form">
-        <header>
-          <h1 class="brand"><img src="/icon.svg" alt="" />Ad Block DNS</h1>
-        </header>
-        <section class="field">
-          <label for="password">Password</label>
-          <input class="input" type="password" id="password" autocomplete="current-password" required />
-        </section>
-        <footer><button class="btn grow">Sign in</button></footer>
-      </form>
-    </main>
-
     <main id="app" hidden>
       <header class="bar">
         <h1 class="brand grow"><img src="/icon.svg" alt="" />Ad Block DNS</h1>
-        <button class="btn" data-variant="ghost" data-size="sm" id="logout">Sign out</button>
+        <a class="btn" data-variant="ghost" data-size="sm" href="/cdn-cgi/access/logout">Sign out</a>
       </header>
 
       <div class="tabs" id="tabs">

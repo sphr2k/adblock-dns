@@ -10,6 +10,11 @@ export default defineConfig({
     assets: { runWorkerFirst: ["/api/*", "/dns-query/*", "/apple.mobileconfig"] },
     // The path of a query is the key of a device. Invocation logs would contain it.
     observability: { enabled: false },
-    env: { STORE: bindings.kv(), ADMIN_PASSWORD: bindings.secret(), ASSETS: bindings.assets() },
+    env: {
+      STORE: bindings.kv(),
+      ACCESS_AUD: bindings.text(""),
+      ACCESS_ISSUER: bindings.text(""),
+      ASSETS: bindings.assets(),
+    },
   },
 });

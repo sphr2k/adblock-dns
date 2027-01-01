@@ -37,12 +37,11 @@ function onSubmit(form, work) {
 }
 
 async function api(method, path, body) {
-  const response = await fetch(path, {
-    method,
-    ...(body && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  });
+  // With this header, Access answers 401 instead of redirecting to the login.
+  const headers = { "x-requested-with": "XMLHttpRequest", ...(body && { "content-type": "application/json" }) };
+  const response = await fetch(path, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+  if (response.status === 401) throw new Error("You are not signed in. Reload the page.");
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && path !== "/api/login") showLogin();
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   return data;
 }
@@ -87,14 +86,8 @@ const item = (title, text, ...actions) =>
 const fill = (container, rows, empty) =>
   container.replaceChildren(...(rows.length ? rows : [el("p", { class: "muted" }, empty)]));
 
-function showLogin() {
-  $("app").hidden = true;
-  $("login").hidden = false;
-  $("password").focus();
-}
-
-async function showApp({ analytics }) {
-  $("login").hidden = true;
+async function start() {
+  const { analytics } = await api("GET", "/api/session");
   for (const node of $$("[data-analytics]")) node.hidden = !analytics;
   settings = await api("GET", "/api/settings");
   $("app").hidden = false;
@@ -272,17 +265,6 @@ $("tabs").addEventListener("click", (event) => {
   void run(null, panels[name]);
 });
 
-onSubmit($("login-form"), async () => {
-  await api("POST", "/api/login", { password: $("password").value });
-  $("password").value = "";
-  await showApp(await api("GET", "/api/session"));
-});
-$("logout").onclick = () =>
-  run($("logout"), async () => {
-    await api("POST", "/api/logout");
-    showLogin();
-  });
-
 onSubmit($("device-form"), async () => {
   const name = $("device-name").value;
   const { key } = await api("POST", "/api/devices", { name });
@@ -342,6 +324,4 @@ onSubmit($("settings-form"), async () => {
   toast("success", "Saved");
 });
 
-fetch("/api/session")
-  .then((response) => (response.ok ? response.json().then(showApp) : showLogin()))
-  .catch((error) => toast("error", "That did not work", error.message));
+void run(null, start);

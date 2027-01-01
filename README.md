@@ -20,12 +20,18 @@ What differs from upstream: keys for devices, OISD, lists built by the Worker in
 
 Add a daily cron trigger, and keep invocation logs off: the path of a query contains the key of the device.
 
+## Login
+
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) does the OIDC login for the dashboard. The Worker verifies its token and has no password of its own. It needs two applications:
+
+- The hostname, with the policy of the people who may sign in. Its audience is `ACCESS_AUD`.
+- `/dns-query` and `/apple.mobileconfig`, with a bypass for everyone. Devices cannot sign in, their key is in the address.
+
 ## Development
 
 ```sh
 mise run check
-echo ADMIN_PASSWORD=local > .dev.vars
-bunx cf dev
+bunx cf dev # without login
 ```
 
 Merges to `main` are built and released by [sphr2k/ci](https://github.com/sphr2k/ci).
