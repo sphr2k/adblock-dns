@@ -3,6 +3,7 @@
     "id": "hagezi-pro",
     "name": "HaGeZi Multi PRO",
     "description": "Ads, trackers, telemetry, phishing and malware. Recommended.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt",
     "format": "domains",
     "default": true
@@ -11,6 +12,7 @@
     "id": "oisd-big",
     "name": "OISD big",
     "description": "Ads, trackers, phishing and malware. Made to break nothing.",
+    "website": "https://oisd.nl",
     "source": "https://big.oisd.nl/domainswild2",
     "format": "domains",
     "default": true
@@ -19,6 +21,7 @@
     "id": "hagezi-light",
     "name": "HaGeZi Multi LIGHT",
     "description": "Basic ad and tracker blocking with almost no false positives.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt",
     "format": "domains",
     "default": false
@@ -27,6 +30,7 @@
     "id": "hagezi-tif-mini",
     "name": "HaGeZi Threat Intelligence (mini)",
     "description": "Malware, phishing, scam and cryptojacking domains.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
     "format": "domains",
     "default": false
@@ -35,6 +39,7 @@
     "id": "stevenblack",
     "name": "StevenBlack Unified Hosts",
     "description": "Classic hosts file merging adware and malware sources.",
+    "website": "https://github.com/StevenBlack/hosts",
     "source": "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
     "format": "hosts",
     "default": false
@@ -43,6 +48,7 @@
     "id": "native-lgwebos",
     "name": "LG webOS TV tracking",
     "description": "Native telemetry and ads on LG smart TVs.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.lgwebos-onlydomains.txt",
     "format": "domains",
     "default": false
@@ -51,6 +57,7 @@
     "id": "native-samsung",
     "name": "Samsung tracking",
     "description": "Native telemetry on Samsung phones and TVs.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.samsung-onlydomains.txt",
     "format": "domains",
     "default": false
@@ -59,6 +66,7 @@
     "id": "native-apple",
     "name": "Apple tracking",
     "description": "Native Apple telemetry.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.apple-onlydomains.txt",
     "format": "domains",
     "default": false
@@ -67,6 +75,7 @@
     "id": "native-xiaomi",
     "name": "Xiaomi tracking",
     "description": "Native telemetry on Xiaomi devices.",
+    "website": "https://github.com/hagezi/dns-blocklists",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.xiaomi-onlydomains.txt",
     "format": "domains",
     "default": false

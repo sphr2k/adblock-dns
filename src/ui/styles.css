@@ -129,8 +129,58 @@ main {
   display: block;
   font-size: 0.75rem;
 }
-.row .btn {
-  width: 6.5rem;
+.row.active {
+  box-shadow: inset 3px 0 var(--all);
+}
+.row p {
+  margin: 0.125rem 0 0.25rem;
+}
+.row a {
+  color: var(--all);
+  overflow-wrap: anywhere;
+}
+.list > .btn[data-size="sm"] {
+  align-self: start;
+  margin: 0.75rem 1.25rem;
+}
+.site {
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+}
+/* Some icons are black. */
+.dark .site {
+  filter: drop-shadow(0 0 1px #bbb);
+}
+.site.none {
+  visibility: hidden;
+}
+#logs-q {
+  border-radius: 999px;
+}
+/* The menu of the last row is taller than the card. */
+#logs > .list {
+  overflow: visible;
+}
+#log-list > .row:last-child {
+  border-end-start-radius: var(--radius-xl, 0.75rem);
+}
+#logs-filter {
+  flex-basis: 100%;
+}
+#logs-options[aria-expanded="true"] {
+  color: var(--all);
+}
+#picker > div {
+  max-width: 44rem;
+}
+#picker .row {
+  padding-inline: 1rem;
+}
+#picker ol {
+  max-height: 60vh;
+  margin: 1rem 0 0;
+  overflow-y: auto;
 }
 .from {
   text-align: right;
@@ -241,14 +291,5 @@ i.blocked {
   }
   .stats strong {
     font-size: 1.25rem;
-  }
-  .row .btn {
-    width: auto;
-  }
-  #logs-q {
-    flex-basis: 100%;
-  }
-  #logs-device {
-    flex: 1;
   }
 }

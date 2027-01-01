@@ -84,15 +84,24 @@
         </div>
 
         <div role="tabpanel" id="blocklists" aria-labelledby="tab-blocklists" hidden>
-          <div class="card">
+          <div class="card list">
             <header>
               <h2>Blocklists</h2>
-              <p>Lists update automatically every day.</p>
+              <p>Block ads and trackers. Lists update automatically every day.</p>
               <div class="card-action">
                 <button class="btn" data-variant="outline" data-size="sm" id="refresh-lists">Update now</button>
               </div>
             </header>
-            <section><div class="item-group" id="list-list"></div></section>
+            <ol id="list-list"></ol>
+            <button class="btn" type="button" data-size="sm" id="add-list">Add a blocklist</button>
+          </div>
+          <div class="card list">
+            <header>
+              <h2>Native tracking</h2>
+              <p>Blocks what the makers of devices collect at the level of the operating system.</p>
+            </header>
+            <ol id="native-list"></ol>
+            <button class="btn" type="button" data-size="sm" id="add-native">Add</button>
           </div>
         </div>
 
@@ -144,13 +153,15 @@
 
         <div role="tabpanel" id="analytics" aria-labelledby="tab-analytics" hidden>
           <div class="bar">
+            <select class="select" id="stats-device" aria-label="Device" data-devices></select>
+            <span class="grow"></span>
             <select class="select" id="range" aria-label="Period">
-              <option value="24">Last 24 hours</option>
+              <option value="6">Last 6 hours</option>
+              <option value="24" selected>Last 24 hours</option>
               <option value="168">Last 7 days</option>
               <option value="720">Last 30 days</option>
-              <option value="2160">Last 90 days</option>
+              <option value="2160">Last 3 months</option>
             </select>
-            <select class="select" id="stats-device" aria-label="Device" data-devices></select>
           </div>
           <div class="stats">
             <p class="card"><strong id="total">–</strong>queries</p>
@@ -190,36 +201,60 @@
             </div>
             <div class="card list">
               <header>
-                <h2>Block reasons</h2>
-                <p>The lists that blocked most.</p>
+                <h2>Reasons for blocking</h2>
+                <p>The lists that blocked the most queries.</p>
               </header>
               <ol id="top-reasons"></ol>
             </div>
             <div class="card list">
               <header>
                 <h2>Devices</h2>
-                <p>Queries per device.</p>
+                <p>Devices making the queries.</p>
               </header>
               <ol id="top-devices"></ol>
+            </div>
+            <div class="card list">
+              <header>
+                <h2>Root domains</h2>
+                <p>All queries for a domain and its subdomains.</p>
+              </header>
+              <ol id="top-roots"></ol>
             </div>
           </div>
         </div>
 
         <div role="tabpanel" id="logs" aria-labelledby="tab-logs" hidden>
+          <div class="bar"><select class="select" id="logs-device" aria-label="Device" data-devices></select></div>
           <div class="card list">
             <form class="bar" id="logs-form">
               <input class="input grow" type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
-              <select class="select" id="logs-device" aria-label="Device" data-devices></select>
-              <select class="select" id="logs-status" aria-label="Status">
-                <option value="">All queries</option>
-                <option value="blocked">Blocked only</option>
-                <option value="allowed">Allowed only</option>
-              </select>
+              <button
+                class="btn"
+                type="button"
+                data-variant="ghost"
+                data-size="icon"
+                id="logs-options"
+                aria-label="Options"
+                title="Options"
+                aria-expanded="false"
+                aria-controls="logs-filter"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M3 6h3M10 6h11M3 12h11M18 12h3M3 18h3M10 18h11" />
+                  <circle cx="8" cy="6" r="2" />
+                  <circle cx="16" cy="12" r="2" />
+                  <circle cx="8" cy="18" r="2" />
+                </svg>
+              </button>
               <button class="btn" data-variant="ghost" data-size="icon" aria-label="Refresh" title="Refresh">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
                 </svg>
               </button>
+              <label class="bar" id="logs-filter" hidden>
+                <input class="input" type="checkbox" role="switch" id="logs-blocked" />
+                Blocked queries only
+              </label>
             </form>
             <ol id="log-list"></ol>
             <button class="btn" type="button" data-variant="ghost" id="logs-more" hidden>Load more</button>
@@ -274,6 +309,21 @@
           <a class="btn" id="profile">Install profile</a>
         </footer>
         <button type="button" id="close" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="picker" aria-labelledby="picker-title">
+      <div>
+        <header><h2 id="picker-title"></h2></header>
+        <section class="list">
+          <input class="input" type="search" id="picker-q" aria-label="Search lists" placeholder="Search lists" />
+          <ol id="picker-list"></ol>
+        </section>
+        <button type="button" id="picker-close" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6 6 18M6 6l12 12" />
           </svg>

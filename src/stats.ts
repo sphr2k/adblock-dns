@@ -1,4 +1,5 @@
 import type { WorkerEnv } from "./env";
+import { rootDomain } from "./root-domain";
 
 /**
  * Queries are written to Workers Analytics Engine, which keeps them for three
@@ -18,6 +19,9 @@ export function record(env: WorkerEnv, { device, domain, blocked, reason }: Quer
   env.QUERIES.writeDataPoint({ indexes: [device], blobs: [domain, reason], doubles: [blocked ? 1 : 0] });
 }
 
+/** How many rows a card of the dashboard shows. */
+const TOP = 6;
+
 /** Large integers arrive as strings. */
 async function select(env: WorkerEnv, query: string, params: Record<string, string | number> = {}) {
   return (await env.ANALYTICS.query<Record<string, string | number>>({ query, params })).data;
@@ -32,7 +36,7 @@ export async function summary(env: WorkerEnv, hours: number, device?: string) {
       await select(
         env,
         `SELECT ${column} AS name, COUNT(*) AS hits FROM ${TABLE} ${where} AND double1 = ${blocked}
-         GROUP BY name ORDER BY hits DESC LIMIT 10`,
+         GROUP BY name ORDER BY hits DESC LIMIT ${TOP}`,
         params,
       )
     ).map((r) => ({ name: String(r.name), hits: Number(r.hits) }));
@@ -46,19 +50,29 @@ export async function summary(env: WorkerEnv, hours: number, device?: string) {
       )
     ).map((r) => ({ name: r.name, total: Number(r.total), blocked: Number(r.blocked) }));
 
-  const [series, devices, allowed, blocked, reasons] = await Promise.all([
+  const [series, devices, domains, allowed, blocked, reasons] = await Promise.all([
     counts("toUnixTimestamp(toStartOfHour(timestamp))", "name"),
     counts("index1", "total DESC"),
+    counts("blob1", "total DESC"),
     top("blob1", 0),
     top("blob1", 1),
     top("blob2", 1),
   ]);
+  const roots = new Map<string, number>();
+  for (const { name, total } of domains) {
+    const root = rootDomain(String(name));
+    roots.set(root, (roots.get(root) ?? 0) + total);
+  }
   return {
     series: series.map(({ name, ...rest }) => ({ hour: Number(name) / 3600, ...rest })),
     devices: devices.map(({ name, total }) => ({ name: String(name), hits: total })),
     allowed,
     blocked,
     reasons,
+    roots: [...roots]
+      .map(([name, hits]) => ({ name, hits }))
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, TOP),
   };
 }
 

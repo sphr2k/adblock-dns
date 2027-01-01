@@ -262,4 +262,13 @@ describe("dashboard API", () => {
     expect(query).not.toContain("ads'");
     expect(params).toEqual({ device: "iphone", search: "%100ads'%" });
   });
+
+  it("fetches only the icon of the root domain", async () => {
+    lists["https://icons.duckduckgo.com/ip3/example.co.uk.ico"] = "icon";
+    const headers = await login();
+    expect((await call(makeEnv(), "/api/icon?domain=example.net", { headers })).status).toBe(404);
+    expect((await call(makeEnv(), "/api/icon?domain=example.net")).status).toBe(401);
+    await call(makeEnv(), "/api/icon?domain=secret.example.co.uk", { headers });
+    expect(JSON.stringify(vi.mocked(fetch).mock.calls)).not.toContain("secret");
+  });
 });

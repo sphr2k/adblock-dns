@@ -8,6 +8,7 @@ import { decide, decideAliases } from "./filter";
 import { fetchMissingLists, getListMeta, refreshLists } from "./lists-store";
 import { buildMobileConfig } from "./mobileconfig";
 import { findProbe, noteProbe } from "./probe";
+import { rootDomain } from "./root-domain";
 import { loadSettings, readSettings, saveSettings, type Settings, UPSTREAMS } from "./settings";
 import { recentLogs, record, summary } from "./stats";
 
@@ -106,6 +107,26 @@ async function handleMobileConfig(url: URL, env: WorkerEnv): Promise<Response> {
   });
 }
 
+/** The icon of a site. The Worker asks for it, so the source learns neither the browser nor the full name. */
+async function handleIcon(url: URL): Promise<Response> {
+  const domain = normaliseDomain(url.searchParams.get("domain") ?? "");
+  if (!domain) return errorJson(400, "Invalid domain");
+  const icon = await fetch(`https://icons.duckduckgo.com/ip3/${rootDomain(domain)}.ico`, {
+    cf: { cacheEverything: true, cacheTtl: 30 * 86_400 },
+  });
+  const type = icon.headers.get("content-type") ?? "";
+  const found = icon.ok && type.startsWith("image/");
+  return new Response(found ? icon.body : null, {
+    status: found ? 200 : 404,
+    headers: {
+      ...(found && { "content-type": type }),
+      "cache-control": "private, max-age=604800",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
 async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
   const route = `${request.method} ${url.pathname}`;
 
@@ -147,6 +168,8 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
       if (!domain) return errorJson(400, "Invalid domain");
       return json({ domain, ...(await decide(env, domain, await loadSettings(env))) });
     }
+    case "GET /api/icon":
+      return await handleIcon(url);
     case "GET /api/stats": {
       const hours = Math.min(24 * 90, Math.max(1, Math.round(Number(url.searchParams.get("hours"))) || 24));
       return json(await summary(env, hours, url.searchParams.get("device") ?? undefined));

@@ -2,8 +2,10 @@
 import "../../node_modules/basecoat-css/dist/basecoat.cdn.min.css";
 import "./styles.css";
 import "basecoat-css/basecoat";
+import "basecoat-css/dropdown-menu";
 import "basecoat-css/tabs";
 import "basecoat-css/toast";
+import { rootDomain } from "../root-domain";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -69,6 +71,23 @@ function el(tag, attributes = {}, ...children) {
   }
   node.append(...children);
   return node;
+}
+
+function icon(path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const look = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+  };
+  for (const [name, value] of Object.entries(look)) svg.setAttribute(name, value);
+  svg.setAttribute("aria-hidden", "true");
+  line.setAttribute("d", path);
+  svg.append(line);
+  return svg;
 }
 
 const button = (label, work, variant = "outline") => {
@@ -178,23 +197,76 @@ async function removeDevice(name) {
   await renderDevices();
 }
 
+/** One list with what is known about it. */
+function listRow({ id, name, description, website, meta }, action) {
+  const details = [];
+  if (website) details.push(el("a", { href: website, target: "_blank", rel: "noreferrer" }, website.slice(8)), " • ");
+  details.push(
+    meta ? `${number(meta.count)} entries • Updated ${ago(Date.parse(meta.updatedAt))}` : "Not downloaded yet",
+  );
+  return el(
+    "li",
+    { class: `row ${settings.lists.includes(id) ? "active" : ""}` },
+    el(
+      "div",
+      { class: "grow" },
+      el("strong", {}, name),
+      el("p", { class: "muted" }, description),
+      el("small", { class: "muted" }, ...details),
+    ),
+    action,
+  );
+}
+
+let catalog = [];
+const isNative = ({ id }) => id.startsWith("native-");
+
 async function renderLists() {
-  const lists = await api("GET", "/api/lists");
-  const rows = lists.map(({ id, name, description, meta }) => {
-    const toggle = el("input", { class: "input", type: "checkbox", role: "switch", "aria-label": name });
-    toggle.checked = settings.lists.includes(id);
-    toggle.onchange = async () => {
-      const others = settings.lists.filter((other) => other !== id);
-      // The first time, the Worker downloads the list before it answers.
-      await run(toggle, () => save({ lists: toggle.checked ? [...others, id] : others }));
-      await run(null, renderLists);
-    };
-    const state = meta
-      ? `${number(meta.count)} domains, changed ${ago(Date.parse(meta.updatedAt))}`
-      : "Not downloaded yet";
-    return item(name, `${description} ${state}.`, toggle);
-  });
-  fill($("list-list"), rows, "No lists.");
+  catalog = await api("GET", "/api/lists");
+  const rows = (native) =>
+    catalog
+      .filter((list) => isNative(list) === native && settings.lists.includes(list.id))
+      .map((list) => {
+        const remove = button("", () => toggleList(list.id), "ghost");
+        remove.append(icon("M18 6 6 18M6 6l12 12"));
+        remove.dataset.size = "icon-sm";
+        remove.setAttribute("aria-label", `Remove ${list.name}`);
+        return listRow(list, remove);
+      });
+  fill($("list-list"), rows(false), "No blocklist. Only the denylist blocks.");
+  fill($("native-list"), rows(true), "Nothing added.");
+}
+
+async function toggleList(id) {
+  const others = settings.lists.filter((other) => other !== id);
+  // The first time, the Worker downloads the list before it answers.
+  await save({ lists: settings.lists.includes(id) ? others : [...others, id] });
+  await renderLists();
+}
+
+let pickNative = false;
+function renderPicker() {
+  const search = $("picker-q").value.trim().toLowerCase();
+  const rows = catalog
+    .filter((list) => isNative(list) === pickNative)
+    .filter(({ name, description }) => `${name} ${description}`.toLowerCase().includes(search))
+    .map((list) => {
+      const active = settings.lists.includes(list.id);
+      const change = async () => {
+        await toggleList(list.id);
+        renderPicker();
+      };
+      return listRow(list, button(active ? "Remove" : "Add", change, active ? "destructive" : "primary"));
+    });
+  fill($("picker-list"), rows, "Nothing found.");
+}
+
+function openPicker(native) {
+  pickNative = native;
+  $("picker-title").textContent = native ? "Add native tracking" : "Add a blocklist";
+  $("picker-q").value = "";
+  renderPicker();
+  $("picker").showModal();
 }
 
 async function save(change) {
@@ -227,16 +299,16 @@ async function renderDomains(kind) {
 
 /** The registrable part of a domain stands out, as the rest is often random. */
 function domainName(domain) {
-  const labels = domain.split(".");
-  // Good enough for co.uk and the like, without the whole Public Suffix List.
-  const size = /\.(co|com|net|org|gov|ac|edu)\.[a-z]{2}$/.test(domain) ? 3 : 2;
-  const rest = labels.slice(0, -size).join(".");
-  return el(
-    "span",
-    { class: "name" },
-    ...(rest ? [el("span", { class: "muted" }, `${rest}.`)] : []),
-    labels.slice(-size).join("."),
-  );
+  const root = rootDomain(domain);
+  const rest = domain.slice(0, -root.length);
+  return el("span", { class: "name" }, ...(rest ? [el("span", { class: "muted" }, rest)] : []), root);
+}
+
+function siteIcon(domain) {
+  const image = el("img", { class: "site", alt: "", loading: "lazy" });
+  image.onerror = () => image.classList.add("none");
+  image.src = `/api/icon?domain=${rootDomain(domain)}`;
+  return image;
 }
 
 const reasonName = (reason) =>
@@ -263,19 +335,21 @@ async function renderAnalytics() {
   $("blocked").textContent = number(blocked);
   $("share").textContent = `${(total ? (blocked / total) * 100 : 0).toFixed(1)}%`;
   drawChart(data.series, hours);
-  const count = (label, hits, state = "") =>
-    el("li", { class: `row ${state}` }, label, el("span", { class: "muted" }, number(hits)));
-  const list = (id, rows, label, state) =>
+  const list = (id, rows, label, state = "") =>
     fill(
       $(id),
-      rows.map(({ name, hits }) => count(label(name), hits, state)),
+      rows.map(({ name, hits }) =>
+        el("li", { class: `row ${state}` }, ...label(name), el("span", { class: "muted" }, number(hits))),
+      ),
       "No data yet.",
     );
-  const text = (value) => el("span", { class: "name" }, value);
-  list("top-allowed", data.allowed, domainName);
-  list("top-blocked", data.blocked, domainName, "blocked");
+  const text = (value) => [el("span", { class: "name" }, value)];
+  const domain = (name) => [siteIcon(name), ...text(name)];
+  list("top-allowed", data.allowed, domain);
+  list("top-blocked", data.blocked, domain, "blocked");
   list("top-reasons", data.reasons, (reason) => text(reasonName(reason)));
   list("top-devices", data.devices, text);
+  list("top-roots", data.roots, (name) => [siteIcon(name), domainName(`*.${name}`)]);
 }
 
 let points = [];
@@ -358,41 +432,65 @@ async function busy(container, work) {
 const covers = (list, domain) => list.some((rule) => domain === rule || domain.endsWith(`.${rule}`));
 
 function logRow(row) {
-  const [kind, label, done] = row.blocked ? ["allow", "Allow", "Allowlisted"] : ["deny", "Block", "Denylisted"];
-  const change = button(label, async () => {
-    await addDomain(kind, row.domain);
-    toast("success", `${row.domain} is on the ${kind}list`);
-  });
-  const { onclick } = change;
-  change.onclick = () => onclick().then(updateLogActions);
-  Object.assign(change.dataset, { kind, label, done, domain: row.domain });
-  const notes = [row.reason && reasonName(row.reason), row.hits > 1 && `${number(row.hits)}×`].filter(Boolean);
-  return el(
+  const act = (kind, label) => {
+    const change = async () => {
+      await addDomain(kind, row.domain);
+      toast("success", `${row.domain} is on the ${kind}list`);
+      updateLogActions();
+    };
+    const attributes = { type: "button", role: "menuitem", "data-kind": kind };
+    return el("button", { ...attributes, onclick: () => run(null, change) }, label);
+  };
+  const time = el("time", { class: "muted", title: new Date(row.at).toLocaleString() }, ago(row.at));
+  if (row.hits > 1) time.append(` · ${number(row.hits)}×`);
+  const node = el(
     "li",
     { class: `row ${row.blocked ? "blocked" : ""}` },
+    siteIcon(row.domain),
     el(
       "div",
       { class: "grow" },
       domainName(row.domain),
-      el("small", { class: "muted" }, [row.blocked ? "Blocked" : "Allowed", ...notes].join(" · ")),
+      ...(row.reason ? [el("small", { class: "muted" }, reasonName(row.reason))] : []),
     ),
+    el("div", { class: "from" }, row.device, time),
     el(
       "div",
-      { class: "from" },
-      row.device,
-      el("time", { class: "muted", title: new Date(row.at).toLocaleString() }, ago(row.at)),
+      { class: "dropdown-menu" },
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn",
+          "data-variant": "ghost",
+          "data-size": "icon-sm",
+          "aria-label": `Actions for ${row.domain}`,
+          "aria-haspopup": "menu",
+          "aria-expanded": "false",
+        },
+        icon("M12 5h.01M12 12h.01M12 19h.01"),
+      ),
+      el(
+        "div",
+        { "data-popover": "", "data-align": "end", "aria-hidden": "true" },
+        el("div", { role: "menu" }, act("deny", "Block"), act("allow", "Allow")),
+      ),
     ),
-    change,
   );
+  Object.assign(node.dataset, { domain: row.domain, blocked: row.blocked ? "yes" : "" });
+  return node;
 }
 
-/** A domain that already is on the list needs no button. */
+/** Offers only what changes something. */
 function updateLogActions() {
-  for (const node of $$("#log-list button")) {
-    const { kind, label, done, domain } = node.dataset;
+  for (const node of $$("#log-list > .row")) {
+    const { domain, blocked } = node.dataset;
     // The allowlist wins, so a domain on both lists is not blocked.
-    node.disabled = covers(settings[kind], domain) && (kind === "allow" || !covers(settings.allow, domain));
-    node.textContent = node.disabled ? done : label;
+    const allowed = covers(settings.allow, domain);
+    const denied = !allowed && covers(settings.deny, domain);
+    const isBlocked = denied || (!allowed && Boolean(blocked));
+    node.querySelector("[data-kind=deny]").disabled = isBlocked;
+    node.querySelector("[data-kind=allow]").disabled = !isBlocked;
   }
 }
 
@@ -401,7 +499,7 @@ async function renderLogs(more = false) {
   const offset = more ? $$("#log-list > .row").length : 0;
   const query = new URLSearchParams({
     q: $("logs-q").value,
-    status: $("logs-status").value,
+    status: $("logs-blocked").checked ? "blocked" : "",
     device: $("logs-device").value,
     offset,
   });
@@ -468,6 +566,11 @@ for (const form of $$("form[data-add]")) {
   });
 }
 
+$("add-list").onclick = () => openPicker(false);
+$("add-native").onclick = () => openPicker(true);
+$("picker-q").oninput = renderPicker;
+$("picker-close").onclick = () => $("picker").close();
+
 $("refresh-lists").onclick = () =>
   run($("refresh-lists"), async () => {
     const { updated, unchanged, failed } = await api("POST", "/api/lists/refresh");
@@ -488,7 +591,12 @@ $("chart").onkeydown = ({ key }) => {
   if (step) readChart(Math.min(points.length - 1, Math.max(0, (reading ?? points.length - 1 - step) + step)));
 };
 onSubmit($("logs-form"), () => renderLogs());
-for (const id of ["logs-device", "logs-status"]) $(id).onchange = () => run(null, renderLogs);
+$("logs-options").onclick = () => {
+  const open = $("logs-filter").hidden;
+  $("logs-filter").hidden = !open;
+  $("logs-options").setAttribute("aria-expanded", open);
+};
+for (const id of ["logs-device", "logs-blocked"]) $(id).onchange = () => run(null, renderLogs);
 $("logs-more").onclick = () => run($("logs-more"), () => renderLogs(true));
 onSubmit($("settings-form"), async () => {
   await save({
