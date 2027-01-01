@@ -8,6 +8,7 @@ import "basecoat-css/toast";
 const $ = (id) => document.getElementById(id);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let settings;
+let listNames = {};
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches);
@@ -93,6 +94,8 @@ const fill = (container, rows, empty) =>
 
 async function start() {
   settings = await api("GET", "/api/settings");
+  const lists = await api("GET", "/api/lists");
+  listNames = Object.fromEntries(lists.map(({ id, name }) => [id, name]));
   $("app").hidden = false;
   const tab = $(`tab-${location.hash.slice(1)}`);
   (tab ?? $("tab-devices")).click();
@@ -104,7 +107,7 @@ const panels = {
   allow: () => renderDomains("allow"),
   deny: () => renderDomains("deny"),
   analytics: renderAnalytics,
-  logs: renderLogs,
+  logs: () => renderLogs(),
   settings: renderSettings,
 };
 
@@ -222,79 +225,191 @@ async function renderDomains(kind) {
   );
 }
 
-async function renderAnalytics() {
-  const hours = Number($("range").value);
-  const data = await api("GET", `/api/stats?hours=${hours}`);
-  const sum = (key) => data.series.reduce((total, row) => total + row[key], 0);
-  const total = sum("total");
-  const share = total ? ` (${((sum("blocked") / total) * 100).toFixed(1)} %)` : "";
-  $("totals").textContent = `${number(total)} queries, ${number(sum("blocked"))} blocked${share}`;
-  drawChart(data.series, hours);
-  renderCounts($("top-blocked"), data.topBlocked, "domain", "hits");
-  renderCounts($("top-allowed"), data.topAllowed, "domain", "hits");
-  renderCounts($("top-devices"), data.devices, "device", "total");
+/** The registrable part of a domain stands out, as the rest is often random. */
+function domainName(domain) {
+  const labels = domain.split(".");
+  // Good enough for co.uk and the like, without the whole Public Suffix List.
+  const size = /\.(co|com|net|org|gov|ac|edu)\.[a-z]{2}$/.test(domain) ? 3 : 2;
+  const rest = labels.slice(0, -size).join(".");
+  return el(
+    "span",
+    { class: "name" },
+    ...(rest ? [el("span", { class: "muted" }, `${rest}.`)] : []),
+    labels.slice(-size).join("."),
+  );
 }
 
-function drawChart(series, hours) {
-  const size = hours > 48 ? 24 : 1;
-  const now = Math.floor(Date.now() / 3_600_000);
-  const buckets = Array.from({ length: hours / size }, () => ({ total: 0, blocked: 0 }));
-  for (const row of series) {
-    const bucket = buckets[buckets.length - 1 - Math.floor((now - row.hour) / size)];
-    if (!bucket) continue;
-    bucket.total += row.total;
-    bucket.blocked += row.blocked;
+const reasonName = (reason) =>
+  ({ allowlist: "Allowlist", denylist: "Denylist" })[reason] ?? listNames[reason] ?? reason;
+
+/** Fills the device filters and keeps what is selected. */
+async function renderDeviceFilters() {
+  const names = await api("GET", "/api/devices");
+  for (const select of $$("[data-devices]")) {
+    const { value } = select;
+    select.replaceChildren(new Option("All devices", ""), ...names.map((name) => new Option(name, name)));
+    select.value = names.includes(value) ? value : "";
   }
-  const highest = Math.max(1, ...buckets.map(({ total }) => total));
-  const width = 100 / buckets.length;
-  const bar = (name, i, from, height) => {
-    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    const place = { class: name, x: (i + 0.15) * width, y: 100 - from - height, width: width * 0.7, height };
-    for (const [key, value] of Object.entries(place)) rect.setAttribute(key, value);
-    return rect;
+}
+
+async function renderAnalytics() {
+  await renderDeviceFilters();
+  const hours = Number($("range").value);
+  const query = new URLSearchParams({ hours, device: $("stats-device").value });
+  const data = await busy($("analytics"), () => api("GET", `/api/stats?${query}`));
+  const sum = (key) => data.series.reduce((total, row) => total + row[key], 0);
+  const [total, blocked] = [sum("total"), sum("blocked")];
+  $("total").textContent = number(total);
+  $("blocked").textContent = number(blocked);
+  $("share").textContent = `${(total ? (blocked / total) * 100 : 0).toFixed(1)}%`;
+  drawChart(data.series, hours);
+  const count = (label, hits, state = "") =>
+    el("li", { class: `row ${state}` }, label, el("span", { class: "muted" }, number(hits)));
+  const list = (id, rows, label, state) =>
+    fill(
+      $(id),
+      rows.map(({ name, hits }) => count(label(name), hits, state)),
+      "No data yet.",
+    );
+  const text = (value) => el("span", { class: "name" }, value);
+  list("top-allowed", data.allowed, domainName);
+  list("top-blocked", data.blocked, domainName, "blocked");
+  list("top-reasons", data.reasons, (reason) => text(reasonName(reason)));
+  list("top-devices", data.devices, text);
+}
+
+let points = [];
+function drawChart(series, hours) {
+  const daily = hours > 48;
+  const size = daily ? 24 : 1;
+  const now = Math.floor(Date.now() / 3_600_000);
+  points = Array.from({ length: hours / size }, (_, i) => ({
+    at: (now - (hours / size - 1 - i) * size) * 3_600_000,
+    total: 0,
+    blocked: 0,
+  }));
+  for (const row of series) {
+    const point = points[points.length - 1 - Math.floor((now - row.hour) / size)];
+    if (!point) continue;
+    point.total += row.total;
+    point.blocked += row.blocked;
+  }
+  const format = new Intl.DateTimeFormat("en", daily ? { day: "numeric", month: "short" } : { timeStyle: "short" });
+  for (const point of points) point.label = format.format(point.at);
+
+  const highest = Math.max(1, ...points.map(({ total }) => total));
+  const x = (i) => (i / (points.length - 1)) * 100;
+  const y = (value) => 99 - (value / highest) * 95;
+  const line = (key) =>
+    points
+      .map((point, i) => {
+        if (!i) return `M0 ${y(point[key])}`;
+        const middle = (x(i - 1) + x(i)) / 2;
+        return `C${middle} ${y(points[i - 1][key])} ${middle} ${y(point[key])} ${x(i)} ${y(point[key])}`;
+      })
+      .join("");
+  const path = (name, d) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    node.setAttribute("class", name);
+    node.setAttribute("d", d);
+    return node;
   };
-  $("chart").replaceChildren(
-    ...buckets.flatMap(({ total, blocked }, i) => {
-      const low = (blocked / highest) * 100;
-      return [bar("blocked", i, 0, low), bar("allowed", i, low, (total / highest) * 100 - low)];
-    }),
+  $("chart").firstElementChild.replaceChildren(
+    ...["total", "blocked"].flatMap((key) => [
+      path(`${key} area`, `${line(key)}L100 100L0 100Z`),
+      path(`${key} line`, line(key)),
+    ]),
+    path("cursor", ""),
+  );
+  $("chart-start").textContent = points[0].label;
+  $("chart-end").textContent = points.at(-1).label;
+  readChart(null);
+}
+
+/** Shows the values at one point in time. */
+let reading = null;
+function readChart(i) {
+  reading = i;
+  const point = points[i];
+  $("reading").hidden = !point;
+  $("chart")
+    .querySelector(".cursor")
+    ?.setAttribute("d", point ? `M${(i / (points.length - 1)) * 100} 0V100` : "");
+  if (!point) return;
+  $("reading").replaceChildren(
+    el("strong", {}, number(point.total)),
+    " queries, ",
+    el("strong", {}, number(point.blocked)),
+    ` blocked · ${point.label}`,
   );
 }
 
-function renderCounts(container, rows, label, value) {
-  const bar = (row) => {
-    const span = el("span");
-    span.style.width = `${(row[value] / rows[0][value]) * 100}%`;
-    return el("div", { class: "progress" }, span);
-  };
-  fill(
-    container,
-    rows.map((row) =>
-      el(
-        "div",
-        { class: "count" },
-        el("span", { class: "name" }, row[label]),
-        el("span", { class: "muted" }, number(row[value])),
-        bar(row),
-      ),
+/** Dims what is on the page while new data loads. */
+async function busy(container, work) {
+  container.setAttribute("aria-busy", "true");
+  try {
+    return await work();
+  } finally {
+    container.removeAttribute("aria-busy");
+  }
+}
+
+/** True if the list contains the domain or one above it. */
+const covers = (list, domain) => list.some((rule) => domain === rule || domain.endsWith(`.${rule}`));
+
+function logRow(row) {
+  const [kind, label, done] = row.blocked ? ["allow", "Allow", "Allowlisted"] : ["deny", "Block", "Denylisted"];
+  const change = button(label, async () => {
+    await addDomain(kind, row.domain);
+    toast("success", `${row.domain} is on the ${kind}list`);
+  });
+  const { onclick } = change;
+  change.onclick = () => onclick().then(updateLogActions);
+  Object.assign(change.dataset, { kind, label, done, domain: row.domain });
+  const notes = [row.reason && reasonName(row.reason), row.hits > 1 && `${number(row.hits)}×`].filter(Boolean);
+  return el(
+    "li",
+    { class: `row ${row.blocked ? "blocked" : ""}` },
+    el(
+      "div",
+      { class: "grow" },
+      domainName(row.domain),
+      el("small", { class: "muted" }, [row.blocked ? "Blocked" : "Allowed", ...notes].join(" · ")),
     ),
-    "No data yet.",
+    el(
+      "div",
+      { class: "from" },
+      row.device,
+      el("time", { class: "muted", title: new Date(row.at).toLocaleString() }, ago(row.at)),
+    ),
+    change,
   );
 }
 
-async function renderLogs() {
-  const query = new URLSearchParams({ q: $("logs-q").value, status: $("logs-status").value });
-  const rows = await api("GET", `/api/logs?${query}`);
-  const line = (row) => {
-    const text = [row.device, row.reason, `${number(row.hits)}×`, ago(row.at)].filter(Boolean).join(" · ");
-    const [kind, label] = row.blocked ? ["allow", "Allow"] : ["deny", "Block"];
-    const change = button(label, async () => {
-      await addDomain(kind, row.domain);
-      toast("success", `${row.domain} is on the ${kind}list`);
-    });
-    return item(row.domain, text, badge(row.blocked), change);
-  };
-  fill($("log-list"), rows.map(line), "Nothing found.");
+/** A domain that already is on the list needs no button. */
+function updateLogActions() {
+  for (const node of $$("#log-list button")) {
+    const { kind, label, done, domain } = node.dataset;
+    // The allowlist wins, so a domain on both lists is not blocked.
+    node.disabled = covers(settings[kind], domain) && (kind === "allow" || !covers(settings.allow, domain));
+    node.textContent = node.disabled ? done : label;
+  }
+}
+
+async function renderLogs(more = false) {
+  if (!more) await renderDeviceFilters();
+  const offset = more ? $$("#log-list > .row").length : 0;
+  const query = new URLSearchParams({
+    q: $("logs-q").value,
+    status: $("logs-status").value,
+    device: $("logs-device").value,
+    offset,
+  });
+  const rows = await busy($("log-list"), () => api("GET", `/api/logs?${query}`));
+  if (more) $("log-list").append(...rows.map(logRow));
+  else fill($("log-list"), rows.map(logRow), "Nothing found.");
+  $("logs-more").hidden = rows.length < 100;
+  updateLogActions();
 }
 
 async function renderSettings() {
@@ -361,8 +476,20 @@ $("refresh-lists").onclick = () =>
     await renderLists();
   });
 
-$("range").onchange = () => run(null, renderAnalytics);
-onSubmit($("logs-form"), renderLogs);
+for (const id of ["range", "stats-device"]) $(id).onchange = () => run(null, renderAnalytics);
+$("chart").onpointermove = ({ clientX }) => {
+  const { left, width } = $("chart").firstElementChild.getBoundingClientRect();
+  readChart(Math.min(points.length - 1, Math.max(0, Math.round(((clientX - left) / width) * (points.length - 1)))));
+};
+$("chart").onpointerleave = () => readChart(null);
+$("chart").onblur = () => readChart(null);
+$("chart").onkeydown = ({ key }) => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
+  if (step) readChart(Math.min(points.length - 1, Math.max(0, (reading ?? points.length - 1 - step) + step)));
+};
+onSubmit($("logs-form"), () => renderLogs());
+for (const id of ["logs-device", "logs-status"]) $(id).onchange = () => run(null, renderLogs);
+$("logs-more").onclick = () => run($("logs-more"), () => renderLogs(true));
 onSubmit($("settings-form"), async () => {
   await save({
     blockMode: $("blockMode").value,

@@ -18,63 +18,83 @@ export function record(env: WorkerEnv, { device, domain, blocked, reason }: Quer
   env.QUERIES.writeDataPoint({ indexes: [device], blobs: [domain, reason], doubles: [blocked ? 1 : 0] });
 }
 
+/** Large integers arrive as strings. */
 async function select(env: WorkerEnv, query: string, params: Record<string, string | number> = {}) {
   return (await env.ANALYTICS.query<Record<string, string | number>>({ query, params })).data;
 }
 
-export async function summary(env: WorkerEnv, hours: number) {
-  const where = `WHERE timestamp >= NOW() - INTERVAL '${hours}' HOUR`;
-  const counts = "COUNT(*) AS total, SUM(double1) AS blocked";
-  const top = (blocked: 0 | 1) =>
-    select(
-      env,
-      `SELECT blob1 AS domain, COUNT(*) AS hits FROM ${TABLE} ${where} AND double1 = ${blocked}
-       GROUP BY domain ORDER BY hits DESC LIMIT 20`,
-    );
-  const [series, devices, topBlocked, topAllowed] = await Promise.all([
-    select(
-      env,
-      `SELECT toUnixTimestamp(toStartOfHour(timestamp)) AS start, ${counts} FROM ${TABLE} ${where} GROUP BY start ORDER BY start LIMIT 1000`,
-    ),
-    select(
-      env,
-      `SELECT index1 AS device, ${counts} FROM ${TABLE} ${where} GROUP BY device ORDER BY total DESC LIMIT 100`,
-    ),
-    top(1),
-    top(0),
+export async function summary(env: WorkerEnv, hours: number, device?: string) {
+  const where = `WHERE timestamp >= NOW() - INTERVAL '${hours}' HOUR${device ? " AND index1 = $device" : ""}`;
+  const params: Record<string, string> = device ? { device } : {};
+  /** The most frequent values of a column among the blocked (1) or allowed (0) queries. */
+  const top = async (column: string, blocked: 0 | 1) =>
+    (
+      await select(
+        env,
+        `SELECT ${column} AS name, COUNT(*) AS hits FROM ${TABLE} ${where} AND double1 = ${blocked}
+         GROUP BY name ORDER BY hits DESC LIMIT 10`,
+        params,
+      )
+    ).map((r) => ({ name: String(r.name), hits: Number(r.hits) }));
+  const counts = async (group: string, order: string) =>
+    (
+      await select(
+        env,
+        `SELECT ${group} AS name, COUNT(*) AS total, SUM(double1) AS blocked FROM ${TABLE} ${where}
+         GROUP BY name ORDER BY ${order} LIMIT 2500`,
+        params,
+      )
+    ).map((r) => ({ name: r.name, total: Number(r.total), blocked: Number(r.blocked) }));
+
+  const [series, devices, allowed, blocked, reasons] = await Promise.all([
+    counts("toUnixTimestamp(toStartOfHour(timestamp))", "name"),
+    counts("index1", "total DESC"),
+    top("blob1", 0),
+    top("blob1", 1),
+    top("blob2", 1),
   ]);
-  // Large integers arrive as strings.
   return {
-    series: series.map((r) => ({ hour: Number(r.start) / 3600, total: Number(r.total), blocked: Number(r.blocked) })),
-    devices: devices.map((r) => ({ device: r.device, total: Number(r.total), blocked: Number(r.blocked) })),
-    topBlocked: topBlocked.map((r) => ({ domain: r.domain, hits: Number(r.hits) })),
-    topAllowed: topAllowed.map((r) => ({ domain: r.domain, hits: Number(r.hits) })),
+    series: series.map(({ name, ...rest }) => ({ hour: Number(name) / 3600, ...rest })),
+    devices: devices.map(({ name, total }) => ({ name: String(name), hits: total })),
+    allowed,
+    blocked,
+    reasons,
   };
 }
 
+export const LOG_PAGE = 100;
+
 /** The last queries. Devices ask for several record types at once, so equal ones within a minute are one row. */
-export async function recentLogs(env: WorkerEnv, options: { blocked?: boolean; search?: string }) {
+export async function recentLogs(
+  env: WorkerEnv,
+  options: { blocked?: boolean; search?: string; device?: string; offset: number },
+) {
   const where = ["timestamp >= NOW() - INTERVAL '30' DAY"];
   const params: Record<string, string> = {};
   if (options.blocked !== undefined) where.push(`double1 = ${options.blocked ? 1 : 0}`);
+  if (options.device) {
+    where.push("index1 = $device");
+    params.device = options.device;
+  }
   if (options.search) {
     where.push("blob1 LIKE $search");
     params.search = `%${options.search.toLowerCase().replace(/[%_\\]/g, "")}%`;
   }
+  // Cloudflare rejects aliases of columns as soon as there is a second sort key.
   const rows = await select(
     env,
-    `SELECT toUnixTimestamp(toStartOfMinute(timestamp)) AS minute, index1 AS device, blob1 AS domain, blob2 AS reason,
-       double1 AS blocked, COUNT(*) AS hits
+    `SELECT toUnixTimestamp(toStartOfMinute(timestamp)) AS minute, index1, blob1, blob2, double1, COUNT(*) AS hits
      FROM ${TABLE} WHERE ${where.join(" AND ")}
-     GROUP BY minute, device, domain, reason, blocked ORDER BY minute DESC LIMIT 200`,
+     GROUP BY minute, index1, blob1, blob2, double1 ORDER BY minute DESC, blob1, index1, blob2, double1
+     LIMIT ${LOG_PAGE} OFFSET ${options.offset}`,
     params,
   );
   return rows.map((r) => ({
     at: Number(r.minute) * 1000,
-    device: r.device,
-    domain: r.domain,
-    reason: r.reason,
-    blocked: Number(r.blocked) === 1,
+    device: r.index1,
+    domain: r.blob1,
+    reason: r.blob2,
+    blocked: Number(r.double1) === 1,
     hits: Number(r.hits),
   }));
 }

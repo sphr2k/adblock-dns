@@ -143,64 +143,86 @@
         </div>
 
         <div role="tabpanel" id="analytics" aria-labelledby="tab-analytics" hidden>
-          <div class="card">
+          <div class="bar">
+            <select class="select" id="range" aria-label="Period">
+              <option value="24">Last 24 hours</option>
+              <option value="168">Last 7 days</option>
+              <option value="720">Last 30 days</option>
+              <option value="2160">Last 90 days</option>
+            </select>
+            <select class="select" id="stats-device" aria-label="Device" data-devices></select>
+          </div>
+          <div class="stats">
+            <p class="card"><strong id="total">–</strong>queries</p>
+            <p class="card"><strong class="bad" id="blocked">–</strong>blocked queries</p>
+            <p class="card"><strong class="muted" id="share">–</strong>of queries blocked</p>
+          </div>
+          <div class="card queries">
             <header>
               <h2>Queries</h2>
-              <p id="totals"></p>
-              <div class="card-action">
-                <select class="select" id="range" aria-label="Period">
-                  <option value="24">Last 24 hours</option>
-                  <option value="168">Last 7 days</option>
-                  <option value="720">Last 30 days</option>
-                  <option value="2160">Last 90 days</option>
-                </select>
-              </div>
+              <p class="bar"><i class="all"></i>All <i class="blocked"></i>Blocked</p>
             </header>
-            <section>
-              <svg
-                id="chart"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label="Queries over time"
-              ></svg>
-              <p class="bar muted"><i class="allowed"></i>Allowed <i class="blocked"></i>Blocked</p>
-            </section>
+            <div
+              id="chart"
+              tabindex="0"
+              role="group"
+              aria-label="Queries over time. Use the arrow keys to read values."
+            >
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p id="reading" role="status" hidden></p>
+            </div>
+            <p class="bar muted axis"><span class="grow" id="chart-start"></span><span id="chart-end"></span></p>
           </div>
           <div class="grid">
-            <div class="card">
-              <header><h2>Top blocked</h2></header>
-              <section id="top-blocked"></section>
+            <div class="card list">
+              <header>
+                <h2>Resolved domains</h2>
+                <p>Allowed, because no list contains them or the allowlist does.</p>
+              </header>
+              <ol id="top-allowed"></ol>
             </div>
-            <div class="card">
-              <header><h2>Top allowed</h2></header>
-              <section id="top-allowed"></section>
+            <div class="card list">
+              <header>
+                <h2>Blocked domains</h2>
+                <p>Blocked by a blocklist or the denylist.</p>
+              </header>
+              <ol id="top-blocked"></ol>
             </div>
-            <div class="card">
-              <header><h2>By device</h2></header>
-              <section id="top-devices"></section>
+            <div class="card list">
+              <header>
+                <h2>Block reasons</h2>
+                <p>The lists that blocked most.</p>
+              </header>
+              <ol id="top-reasons"></ol>
+            </div>
+            <div class="card list">
+              <header>
+                <h2>Devices</h2>
+                <p>Queries per device.</p>
+              </header>
+              <ol id="top-devices"></ol>
             </div>
           </div>
         </div>
 
         <div role="tabpanel" id="logs" aria-labelledby="tab-logs" hidden>
-          <div class="card">
-            <header>
-              <h2>Logs</h2>
-              <p>The last queries of all devices. New ones appear after about a minute.</p>
-            </header>
-            <section>
-              <form class="bar" id="logs-form">
-                <input class="input grow" type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
-                <select class="select" id="logs-status" aria-label="Status">
-                  <option value="">All</option>
-                  <option value="blocked">Blocked</option>
-                  <option value="allowed">Allowed</option>
-                </select>
-                <button class="btn" data-variant="outline">Search</button>
-              </form>
-              <div class="item-group" id="log-list"></div>
-            </section>
+          <div class="card list">
+            <form class="bar" id="logs-form">
+              <input class="input grow" type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
+              <select class="select" id="logs-device" aria-label="Device" data-devices></select>
+              <select class="select" id="logs-status" aria-label="Status">
+                <option value="">All queries</option>
+                <option value="blocked">Blocked only</option>
+                <option value="allowed">Allowed only</option>
+              </select>
+              <button class="btn" data-variant="ghost" data-size="icon" aria-label="Refresh" title="Refresh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
+                </svg>
+              </button>
+            </form>
+            <ol id="log-list"></ol>
+            <button class="btn" type="button" data-variant="ghost" id="logs-more" hidden>Load more</button>
           </div>
         </div>
 

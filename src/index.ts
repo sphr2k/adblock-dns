@@ -149,7 +149,7 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
     }
     case "GET /api/stats": {
       const hours = Math.min(24 * 90, Math.max(1, Math.round(Number(url.searchParams.get("hours"))) || 24));
-      return json(await summary(env, hours));
+      return json(await summary(env, hours, url.searchParams.get("device") ?? undefined));
     }
     case "GET /api/logs": {
       const status = url.searchParams.get("status");
@@ -157,6 +157,8 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
         await recentLogs(env, {
           blocked: status === "blocked" ? true : status === "allowed" ? false : undefined,
           search: url.searchParams.get("q") ?? undefined,
+          device: url.searchParams.get("device") ?? undefined,
+          offset: Math.min(10_000, Math.max(0, Math.round(Number(url.searchParams.get("offset"))) || 0)),
         }),
       );
     }

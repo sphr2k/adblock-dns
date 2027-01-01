@@ -248,13 +248,18 @@ describe("dashboard API", () => {
     ]);
     expect(JSON.stringify(env.QUERIES.points)).not.toContain(key);
 
-    const row = { minute: "1767225600", device: "iphone", domain: "ads.example.com", reason: "hagezi-pro" };
-    env.ANALYTICS.data = [{ ...row, blocked: 1, hits: "2" }];
-    const response = await call(env, "/api/logs?status=blocked&q=100%25Ads'", { headers: await login() });
-    expect(await response.json()).toMatchObject([{ at: 1767225600000, blocked: true, hits: 2 }]);
+    const row = { minute: "1767225600", index1: "iphone", blob1: "ads.example.com", blob2: "hagezi-pro" };
+    env.ANALYTICS.data = [{ ...row, double1: 1, hits: "2" }];
+    const response = await call(env, "/api/logs?status=blocked&device=iphone&offset=100;x&q=100%25Ads'", {
+      headers: await login(),
+    });
+    expect(await response.json()).toMatchObject([
+      { at: 1767225600000, domain: "ads.example.com", blocked: true, hits: 2 },
+    ]);
     const { query, params } = env.ANALYTICS.requests[0]!;
     expect(query).toContain("double1 = 1");
+    expect(query).toContain("OFFSET 0");
     expect(query).not.toContain("ads'");
-    expect(params).toEqual({ search: "%100ads'%" });
+    expect(params).toEqual({ device: "iphone", search: "%100ads'%" });
   });
 });
