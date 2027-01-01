@@ -2,6 +2,24 @@
  * What Basecoat lacks, built like Basecoat: in its layer, from its tokens, with data attributes for variants.
  */
 @layer components {
+  /* Line tabs as a top bar: one line across the page, on which the selected tab lies. On a phone, the tabs scroll. */
+  .tabs > [role="tablist"][data-variant="line"][aria-orientation="horizontal"] {
+    align-items: stretch;
+    justify-content: start;
+    width: 100%;
+    height: 2.75rem;
+    padding: 3px 3px 5px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    box-shadow: inset 0 -1px var(--border);
+  }
+  .tabs > [role="tablist"][data-variant="line"][aria-orientation="horizontal"] > [role="tab"] {
+    flex: none;
+  }
+  .tabs > [role="tablist"][data-variant="line"][aria-orientation="horizontal"] > [role="tab"]::after {
+    bottom: -6px;
+  }
+
   /* Item: names and texts wrap, because a domain can be long. */
   .item > section {
     min-width: 0;

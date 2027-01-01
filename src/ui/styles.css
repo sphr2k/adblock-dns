@@ -38,11 +38,6 @@ main {
   margin-top: 1rem;
   gap: 1rem;
 }
-.tabs > [role="tablist"] {
-  justify-content: start;
-  max-width: 100%;
-  overflow-x: auto;
-}
 [role="tabpanel"],
 .card > section,
 .dialog > div > section {
