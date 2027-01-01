@@ -211,6 +211,7 @@ describe("dashboard API", () => {
     const add = (name: string) =>
       call(env, "/api/devices", { method: "POST", headers, body: JSON.stringify({ name }) });
     const { key } = (await (await add("ipad")).json()) as { key: string };
+    expect(key).toMatch(/^[A-Za-z0-9]{6}$/);
     expect(env.STORE.data.has("list:oisd-big")).toBe(true);
     expect((await add("ipad")).status).toBe(400);
     expect((await add("Bad Name")).status).toBe(400);

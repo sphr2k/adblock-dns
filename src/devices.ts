@@ -7,6 +7,16 @@ type Devices = Record<string, string>;
 const STORE_KEY = "devices";
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+/** Six letters and digits, short enough to type. */
+function createKey(): string {
+  let key = "";
+  // 62 and 63 have no character and are drawn again, so that all characters are equally likely.
+  while (key.length < 6) key += ALPHABET[crypto.getRandomValues(new Uint8Array(1))[0]! & 63] ?? "";
+  return key;
+}
+
 const read = async (env: WorkerEnv): Promise<Devices> => (await env.STORE.get<Devices>(STORE_KEY, "json")) ?? {};
 const devices = new Cached(read, 15_000);
 
@@ -30,7 +40,7 @@ export async function listDevices(env: WorkerEnv): Promise<string[]> {
 export async function addDevice(env: WorkerEnv, name: unknown): Promise<string | null> {
   const current = await read(env);
   if (typeof name !== "string" || !NAME_RE.test(name) || Object.hasOwn(current, name)) return null;
-  const key = crypto.getRandomValues(new Uint8Array(16)).toHex();
+  const key = createKey();
   await save(env, { ...current, [name]: await hash(key) });
   return key;
 }

@@ -2,7 +2,7 @@
 
 Private DNS over HTTPS with blocklists on Cloudflare Workers, with a dashboard. A fork of [alexalghisi/adblock-dns](https://github.com/alexalghisi/adblock-dns), maintained independently.
 
-- **Devices:** each has an address of its own, `/dns-query/<key>`, and an Apple configuration profile. The Worker stores only the hash of a key and answers nobody else.
+- **Devices:** each has an address of its own, `/dns-query/<key>` with six letters and digits, and an Apple configuration profile. The Worker stores only the hash of a key and answers nobody else.
 - **Blocklists:** HaGeZi Multi PRO and OISD big by default, more in [`catalog.json`](src/catalog.json). The cron trigger downloads the enabled lists, sorts them and stores them in KV. A running Worker keeps them in memory, about 9 MB for the two.
 - **Blocking:** a listed domain with all its subdomains, and names that redirect to one (CNAME cloaking). The allowlist wins over everything.
 - **Queries are not stored.** Analytics and logs need a D1 database as binding `DB`. Without it, the dashboard hides them.
