@@ -25,6 +25,9 @@ export default defineConfig(({ mode }) => {
         ACCESS_AUD: bindings.text(live ? "f1f1fe6ad8d5a1120453d20a1c6d2c60723f64fda1a2cfa504f539089a45690d" : ""),
         ACCESS_ISSUER: bindings.text(live ? "https://janw.cloudflareaccess.com" : ""),
         ASSETS: bindings.assets(),
+        QUERIES: bindings.analyticsEngineDataset({ name: "adblock_dns" }),
+        // Has no local stand-in, so `cf dev` shows the real log.
+        ANALYTICS: bindings.analyticsSql({ dev: { remote: true } }),
       },
     },
   };

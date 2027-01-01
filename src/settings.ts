@@ -19,8 +19,6 @@ export interface Settings {
   deny: string[];
   blockMode: BlockMode;
   upstream: Upstream;
-  logAllowed: boolean;
-  retentionDays: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,8 +27,6 @@ export const DEFAULT_SETTINGS: Settings = {
   deny: [],
   blockMode: "null-ip",
   upstream: "cloudflare",
-  logAllowed: true,
-  retentionDays: 7,
 };
 
 const SETTINGS_KEY = "settings";
@@ -71,7 +67,5 @@ export function sanitiseSettings(input: Settings): Settings {
     deny: cleanDomains(input.deny),
     blockMode: input.blockMode === "nxdomain" ? "nxdomain" : "null-ip",
     upstream: input.upstream in UPSTREAMS ? input.upstream : "cloudflare",
-    logAllowed: input.logAllowed !== false,
-    retentionDays: Math.min(30, Math.max(1, Math.round(Number(input.retentionDays) || 7))),
   };
 }

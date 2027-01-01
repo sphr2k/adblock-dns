@@ -6,7 +6,7 @@ import { clearListCache } from "../src/lists-store";
 import { resetSettingsCache } from "../src/settings";
 import type { RefreshResult as Refresh } from "../src/lists-store";
 import { generateKeyPair } from "jose";
-import { ctx, ISSUER, jwks, makeEnv, signToken } from "./helpers";
+import { ISSUER, jwks, makeEnv, signToken } from "./helpers";
 
 const ORIGIN = "https://dns.example.workers.dev";
 const toBase64Url = (bytes: Uint8Array) =>
@@ -16,7 +16,7 @@ const toBase64Url = (bytes: Uint8Array) =>
     .replace(/=+$/, "");
 
 const call = (env: ReturnType<typeof makeEnv>, path: string, init?: RequestInit) =>
-  worker.fetch!(new Request(ORIGIN + path, init) as never, env, ctx);
+  worker.fetch!(new Request(ORIGIN + path, init) as never, env);
 
 const HAGEZI = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt";
 const OISD = "https://big.oisd.nl/domainswild2";
@@ -188,11 +188,10 @@ describe("dashboard API", () => {
       body: JSON.stringify({
         deny: ["HTTPS://Ads.Test/x", "not a domain"],
         lists: ["hagezi-pro", "nope"],
-        retentionDays: 99,
       }),
     });
     const saved = await response.json();
-    expect(saved).toMatchObject({ deny: ["ads.test"], lists: ["hagezi-pro"], retentionDays: 30 });
+    expect(saved).toMatchObject({ deny: ["ads.test"], lists: ["hagezi-pro"] });
   });
 
   it("builds the enabled lists, skips unchanged ones and keeps the last good state", async () => {
@@ -239,9 +238,23 @@ describe("dashboard API", () => {
     expect((await call(env, "/apple.mobileconfig")).status).toBe(403);
   });
 
-  it("reports analytics as unavailable without a database", async () => {
-    const env = makeEnv();
-    const headers = await login();
-    expect((await call(env, "/api/stats", { headers })).status).toBe(501);
+  it("logs every query without the key and reads them back", async () => {
+    const { env, key, ask } = await seededEnv();
+    await ask("ads.example.com");
+    await ask("example.org");
+    expect(env.QUERIES.points).toEqual([
+      { indexes: ["iphone"], blobs: ["ads.example.com", "hagezi-pro"], doubles: [1] },
+      { indexes: ["iphone"], blobs: ["example.org", ""], doubles: [0] },
+    ]);
+    expect(JSON.stringify(env.QUERIES.points)).not.toContain(key);
+
+    const row = { minute: "1767225600", device: "iphone", domain: "ads.example.com", reason: "hagezi-pro" };
+    env.ANALYTICS.data = [{ ...row, blocked: 1, hits: "2" }];
+    const response = await call(env, "/api/logs?status=blocked&q=100%25Ads'", { headers: await login() });
+    expect(await response.json()).toMatchObject([{ at: 1767225600000, blocked: true, hits: 2 }]);
+    const { query, params } = env.ANALYTICS.requests[0]!;
+    expect(query).toContain("double1 = 1");
+    expect(query).not.toContain("ads'");
+    expect(params).toEqual({ search: "%100ads'%" });
   });
 });

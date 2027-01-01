@@ -14,8 +14,6 @@ describe("sanitiseSettings", () => {
       deny: null,
       blockMode: "weird",
       upstream: "evil",
-      logAllowed: undefined,
-      retentionDays: -3,
     } as unknown as Settings);
     expect(out).toEqual({
       lists: [],
@@ -23,8 +21,6 @@ describe("sanitiseSettings", () => {
       deny: [],
       blockMode: "null-ip",
       upstream: "cloudflare",
-      logAllowed: true,
-      retentionDays: 1,
     });
   });
 });

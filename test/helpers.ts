@@ -32,16 +32,31 @@ export class MemoryKV {
   }
 }
 
-export function makeEnv(overrides: Partial<WorkerEnv> = {}): WorkerEnv & { STORE: MemoryKV } {
+/** Collects what the Worker logs, and answers each SQL query with `data`. */
+class MemoryAnalytics {
+  points: unknown[] = [];
+  requests: { query: string; params: unknown }[] = [];
+  data: unknown[] = [];
+
+  writeDataPoint(point: unknown): void {
+    this.points.push(point);
+  }
+
+  async query(request: { query: string; params: unknown }) {
+    this.requests.push(request);
+    return { data: this.data };
+  }
+}
+
+type TestEnv = WorkerEnv & { STORE: MemoryKV; QUERIES: MemoryAnalytics; ANALYTICS: MemoryAnalytics };
+
+export function makeEnv(overrides: Partial<WorkerEnv> = {}): TestEnv {
   return {
     STORE: new MemoryKV(),
+    QUERIES: new MemoryAnalytics(),
+    ANALYTICS: new MemoryAnalytics(),
     ACCESS_AUD: "dashboard",
     ACCESS_ISSUER: ISSUER,
     ...overrides,
-  } as unknown as WorkerEnv & { STORE: MemoryKV };
+  } as unknown as TestEnv;
 }
-
-export const ctx = {
-  waitUntil: () => {},
-  passThroughOnException: () => {},
-} as unknown as ExecutionContext;
