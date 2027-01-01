@@ -21,6 +21,12 @@ run = ["bunx vp lint", "bunx vp fmt --check"]
 depends = ["types"]
 run = "bunx vitest run"
 
+# --force: cf otherwise refuses to replace a version that came from a release.
+[tasks.deploy]
+description = "Build the working copy and bring it live on dns.janw.eu, without a release"
+depends = ["install"]
+run = ["bunx cf build --mode live", "bunx cf deploy --prebuilt --force"]
+
 # CI runs only this task. Attach further checks as dependencies.
 [tasks.check]
 depends = ["types", "lint", "test"]
