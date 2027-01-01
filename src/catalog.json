@@ -8,6 +8,14 @@
     "default": true
   },
   {
+    "id": "oisd-big",
+    "name": "OISD big",
+    "description": "Ads, trackers, phishing and malware. Made to break nothing.",
+    "source": "https://big.oisd.nl/domainswild2",
+    "format": "domains",
+    "default": true
+  },
+  {
     "id": "hagezi-light",
     "name": "HaGeZi Multi LIGHT",
     "description": "Basic ad and tracker blocking with almost no false positives.",
@@ -21,7 +29,7 @@
     "description": "Malware, phishing, scam and cryptojacking domains.",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
     "format": "domains",
-    "default": true
+    "default": false
   },
   {
     "id": "stevenblack",
@@ -37,7 +45,7 @@
     "description": "Native telemetry and ads on LG smart TVs.",
     "source": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.lgwebos-onlydomains.txt",
     "format": "domains",
-    "default": true
+    "default": false
   },
   {
     "id": "native-samsung",

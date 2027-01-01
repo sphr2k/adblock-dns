@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeQuery, parseQuestion, TYPE_A } from "../src/dns";
+import { addDevice, clearDeviceCache } from "../src/devices";
 import worker from "../src/index";
 import { clearListCache } from "../src/lists-store";
 import { resetSettingsCache } from "../src/settings";
 import type { RefreshResult as Refresh } from "../src/lists-store";
-import { ctx, makeEnv } from "./helpers";
+import { generateKeyPair } from "jose";
+import { ctx, ISSUER, jwks, makeEnv, signToken } from "./helpers";
 
 const ORIGIN = "https://dns.example.workers.dev";
 const toBase64Url = (bytes: Uint8Array) =>
@@ -16,21 +18,36 @@ const toBase64Url = (bytes: Uint8Array) =>
 const call = (env: ReturnType<typeof makeEnv>, path: string, init?: RequestInit) =>
   worker.fetch!(new Request(ORIGIN + path, init) as never, env, ctx);
 
-const upstreamAnswer = new Uint8Array([0xab, 0xcd, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0]);
+const HAGEZI = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt";
+const OISD = "https://big.oisd.nl/domainswild2";
 
+/** An answer that redirects to another name. */
+function redirect(name: string, target: string) {
+  const query = encodeQuery(name);
+  const data = encodeQuery(target).subarray(12, -4);
+  const answer = new Uint8Array([...query, 0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, data.length, ...data]);
+  answer[2] = 0x81;
+  answer[7] = 1;
+  return answer;
+}
+
+const plainAnswer = new Uint8Array([0xab, 0xcd, 0x81, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]);
+let upstreamAnswer = plainAnswer;
+let lists: Record<string, string>;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   resetSettingsCache();
   clearListCache();
+  clearDeviceCache();
+  upstreamAnswer = plainAnswer;
+  lists = { [HAGEZI]: "# title\nads.example.com\ndoubleclick.net\nx.doubleclick.net\n", [OISD]: "tracker.test\n" };
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url === "https://lists.test/lists/index.json") {
-      return Response.json({ "hagezi-pro": { count: 2, bytes: 26, version: "v1", updatedAt: "2026-01-01T00:00:00Z" } });
-    }
-    if (url === "https://lists.test/lists/hagezi-pro.txt") return new Response("ads.example.com\ndoubleclick.net");
-    if (url.startsWith("https://lists.test/")) return new Response("missing", { status: 404 });
-    return new Response(upstreamAnswer, { headers: { "content-type": "application/dns-message" } });
+    if (url === `${ISSUER}/cdn-cgi/access/certs`) return new Response(jwks);
+    if (lists[url] !== undefined) return new Response(lists[url]);
+    if (url.startsWith("https://cloudflare-dns.com/")) return new Response(upstreamAnswer);
+    return new Response("missing", { status: 404 });
   });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -40,14 +57,20 @@ afterEach(() => vi.unstubAllGlobals());
 async function seededEnv() {
   const env = makeEnv();
   env.STORE.data.set("list:hagezi-pro", "ads.example.com\ndoubleclick.net");
-  return env;
+  const key = (await addDevice(env, "iphone"))!;
+  const ask = async (name: string, path = `/dns-query/${key}`) => {
+    const response = await call(env, `${path}?dns=${toBase64Url(encodeQuery(name))}`);
+    return { status: response.status, body: [...new Uint8Array(await response.arrayBuffer())] };
+  };
+  return { env, key, ask };
 }
+const isNull = ({ body }: { body: number[] }) => body.slice(-4).every((byte) => byte === 0) && body.length > 12;
 
 describe("DNS-over-HTTPS", () => {
   it("blocks a listed subdomain over GET", async () => {
-    const env = await seededEnv();
+    const { env, key } = await seededEnv();
     const query = encodeQuery("stats.g.doubleclick.net", TYPE_A, 9);
-    const response = await call(env, `/dns-query?dns=${toBase64Url(query)}`);
+    const response = await call(env, `/dns-query/${key}?dns=${toBase64Url(query)}`);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/dns-message");
     const body = new Uint8Array(await response.arrayBuffer());
@@ -57,33 +80,56 @@ describe("DNS-over-HTTPS", () => {
   });
 
   it("forwards allowed names upstream over POST", async () => {
-    const env = await seededEnv();
-    const response = await call(env, "/dns-query/laptop", {
+    const { env, key } = await seededEnv();
+    const response = await call(env, `/dns-query/${key}`, {
       method: "POST",
       headers: { "content-type": "application/dns-message" },
       body: encodeQuery("example.org"),
     });
-    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([...upstreamAnswer]);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([...plainAnswer]);
     expect(fetchMock).toHaveBeenCalledWith("https://cloudflare-dns.com/dns-query", expect.anything());
   });
 
   it("lets the allowlist override blocklists and the denylist block anything", async () => {
-    const env = await seededEnv();
+    const { env, ask } = await seededEnv();
     env.STORE.data.set("settings", JSON.stringify({ allow: ["doubleclick.net"], deny: ["example.org"] }));
-    const allowed = await call(env, `/dns-query?dns=${toBase64Url(encodeQuery("doubleclick.net"))}`);
-    expect([...new Uint8Array(await allowed.arrayBuffer())]).toEqual([...upstreamAnswer]);
-    const denied = new Uint8Array(
-      await (await call(env, `/dns-query?dns=${toBase64Url(encodeQuery("www.example.org"))}`)).arrayBuffer(),
-    );
-    expect([...denied.subarray(denied.length - 4)]).toEqual([0, 0, 0, 0]);
+    expect((await ask("doubleclick.net")).body).toEqual([...plainAnswer]);
+    expect(isNull(await ask("www.example.org"))).toBe(true);
+  });
+
+  it("blocks a name that redirects to a listed one, unless the name is allowed", async () => {
+    const { env, ask } = await seededEnv();
+    upstreamAnswer = redirect("metrics.shop.test", "shop.doubleclick.net");
+    expect(isNull(await ask("metrics.shop.test"))).toBe(true);
+    env.STORE.data.set("settings", JSON.stringify({ allow: ["shop.test"] }));
+    resetSettingsCache();
+    expect((await ask("metrics.shop.test")).body).toEqual([...upstreamAnswer]);
+    upstreamAnswer = redirect("www.shop.test", "cdn.test");
+    expect((await ask("www.shop.test")).body).toEqual([...upstreamAnswer]);
+  });
+
+  it("answers only known devices", async () => {
+    const { env, key, ask } = await seededEnv();
+    const stored = JSON.parse(env.STORE.data.get("devices")!).iphone;
+    for (const path of [
+      "/dns-query",
+      "/dns-query/",
+      "/dns-query/iphone",
+      `/dns-query/${stored}`,
+      `/dns-query/${key}x`,
+    ]) {
+      expect((await ask("example.org", path)).status).toBeGreaterThanOrEqual(403);
+    }
+    expect((await ask("example.org", "/dns-query/")).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(env.STORE.data.get("devices")).not.toContain(key);
   });
 
   it("rejects bad requests", async () => {
-    const env = await seededEnv();
-    expect((await call(env, "/dns-query")).status).toBe(400);
-    expect((await call(env, "/dns-query?dns=AAAA")).status).toBe(400);
-    expect((await call(env, "/dns-query/Bad_Name!?dns=AAAA")).status).toBe(400);
-    const wrongType = await call(env, "/dns-query", {
+    const { env, key } = await seededEnv();
+    expect((await call(env, `/dns-query/${key}`)).status).toBe(400);
+    expect((await call(env, `/dns-query/${key}?dns=AAAA`)).status).toBe(400);
+    const wrongType = await call(env, `/dns-query/${key}`, {
       method: "POST",
       body: "x",
       headers: { "content-type": "text/plain" },
@@ -93,25 +139,39 @@ describe("DNS-over-HTTPS", () => {
 });
 
 describe("dashboard API", () => {
-  async function login(env: ReturnType<typeof makeEnv>) {
-    const response = await call(env, "/api/login", { method: "POST", body: JSON.stringify({ password: "hunter2" }) });
-    expect(response.status).toBe(200);
-    return response.headers.get("set-cookie")!.split(";")[0];
-  }
+  const login = async (token?: string) => ({
+    "cf-access-jwt-assertion": token ?? (await signToken()),
+    origin: ORIGIN,
+  });
 
-  it("requires the password", async () => {
+  it("admits only tokens that Access signed for this dashboard", async () => {
     const env = makeEnv();
-    expect((await call(env, "/api/settings")).status).toBe(401);
-    const wrong = await call(env, "/api/login", { method: "POST", body: JSON.stringify({ password: "nope" }) });
-    expect(wrong.status).toBe(401);
+    const status = async (headers: HeadersInit, on = env) => (await call(on, "/api/settings", { headers })).status;
+    expect(await status(await login())).toBe(200);
+    expect(await status({})).toBe(401);
+    expect(await status(await login("x.y.z"))).toBe(401);
+    expect(await status(await login(await signToken("other")))).toBe(401);
+    expect(await status(await login(await signToken(undefined, "https://evil.cloudflareaccess.com")))).toBe(401);
+    expect(await status(await login(await signToken(undefined, undefined, "-1h")))).toBe(401);
+    const stranger = (await generateKeyPair("RS256")).privateKey;
+    expect(await status(await login(await signToken(undefined, undefined, undefined, stranger)))).toBe(401);
+    expect(await status(await login(), makeEnv({ ACCESS_AUD: "" } as never))).toBe(401);
+  });
+
+  it("refuses changes from other sites", async () => {
+    const env = makeEnv();
+    for (const origin of ["https://evil.test", "null"]) {
+      const headers = { ...(await login()), origin };
+      expect((await call(env, "/api/devices?name=x", { method: "DELETE", headers })).status).toBe(403);
+    }
   });
 
   it("saves sanitised settings", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
+    const headers = await login();
     const response = await call(env, "/api/settings", {
       method: "PUT",
-      headers: { cookie },
+      headers,
       body: JSON.stringify({
         deny: ["HTTPS://Ads.Test/x", "not a domain"],
         lists: ["hagezi-pro", "nope"],
@@ -122,38 +182,53 @@ describe("dashboard API", () => {
     expect(saved).toMatchObject({ deny: ["ads.test"], lists: ["hagezi-pro"], retentionDays: 30 });
   });
 
-  it("refreshes lists from the published index and skips unchanged versions", async () => {
+  it("builds the enabled lists, skips unchanged ones and keeps the last good state", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
-    const first = (await (
-      await call(env, "/api/lists/refresh", { method: "POST", headers: { cookie } })
-    ).json()) as Refresh;
-    expect(first.updated).toEqual(["hagezi-pro"]);
+    const headers = await login();
+    const refresh = async () =>
+      (await (await call(env, "/api/lists/refresh", { method: "POST", headers })).json()) as Refresh;
+    expect(await refresh()).toEqual({ updated: ["hagezi-pro", "oisd-big"], unchanged: [], failed: [] });
     expect(env.STORE.data.get("list:hagezi-pro")).toBe("ads.example.com\ndoubleclick.net");
-    const second = (await (
-      await call(env, "/api/lists/refresh", { method: "POST", headers: { cookie } })
-    ).json()) as Refresh;
-    expect(second.updated).toEqual([]);
-    expect(second.unchanged).toContain("hagezi-pro");
 
-    const test = await (await call(env, "/api/test?domain=ads.example.com", { headers: { cookie } })).json();
+    lists[HAGEZI] = "ads.example.com\n";
+    const second = await refresh();
+    expect(second).toMatchObject({ updated: [], unchanged: ["oisd-big"], failed: [{ id: "hagezi-pro" }] });
+    expect(env.STORE.data.get("list:hagezi-pro")).toContain("doubleclick.net");
+
+    const test = await (await call(env, "/api/test?domain=x.ads.example.com", { headers })).json();
     expect(test).toMatchObject({ blocked: true, reason: "blocklist", list: "hagezi-pro" });
+  });
+
+  it("updates the lists on schedule", async () => {
+    const env = makeEnv();
+    await worker.scheduled!({} as ScheduledController, env);
+    expect(env.STORE.data.get("list:oisd-big")).toBe("tracker.test");
+  });
+
+  it("adds a device with its lists and profile, and removes it", async () => {
+    const env = makeEnv();
+    const headers = await login();
+    const add = (name: string) =>
+      call(env, "/api/devices", { method: "POST", headers, body: JSON.stringify({ name }) });
+    const { key } = (await (await add("ipad")).json()) as { key: string };
+    expect(key).toMatch(/^[A-Za-z0-9]{6}$/);
+    expect(env.STORE.data.has("list:oisd-big")).toBe(true);
+    expect((await add("ipad")).status).toBe(400);
+    expect((await add("Bad Name")).status).toBe(400);
+    expect(await (await call(env, "/api/devices", { headers })).json()).toEqual(["ipad"]);
+
+    const profile = await call(env, `/apple.mobileconfig?key=${key}`);
+    expect(profile.headers.get("content-type")).toBe("application/x-apple-aspen-config");
+    expect(await profile.text()).toContain(`${ORIGIN}/dns-query/${key}`);
+
+    await call(env, "/api/devices?name=ipad", { method: "DELETE", headers });
+    expect((await call(env, `/apple.mobileconfig?key=${key}`)).status).toBe(403);
+    expect((await call(env, "/apple.mobileconfig")).status).toBe(403);
   });
 
   it("reports analytics as unavailable without a database", async () => {
     const env = makeEnv();
-    const cookie = await login(env);
-    expect((await call(env, "/api/stats", { headers: { cookie } })).status).toBe(501);
-  });
-});
-
-describe("pages", () => {
-  it("serves the dashboard and an Apple profile", async () => {
-    const env = makeEnv();
-    const page = await call(env, "/");
-    expect(await page.text()).toContain("Ad Block DNS");
-    const profile = await call(env, "/apple.mobileconfig?device=ipad");
-    expect(profile.headers.get("content-type")).toBe("application/x-apple-aspen-config");
-    expect(await profile.text()).toContain(`${ORIGIN}/dns-query/ipad`);
+    const headers = await login();
+    expect((await call(env, "/api/stats", { headers })).status).toBe(501);
   });
 });

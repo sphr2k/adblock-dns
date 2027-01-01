@@ -1,7 +1,8 @@
+import { Cached } from "./cached";
 import catalog from "./catalog.json";
 import type { BlockMode } from "./dns";
 import { normaliseDomain } from "./domain-list";
-import type { Env } from "./env";
+import type { WorkerEnv } from "./env";
 
 export const UPSTREAMS = {
   cloudflare: "https://cloudflare-dns.com/dns-query",
@@ -33,26 +34,22 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const SETTINGS_KEY = "settings";
-const CACHE_MS = 15_000;
-let cached: { value: Settings; at: number } | null = null;
 
-export function resetSettingsCache(): void {
-  cached = null;
-}
-
-export async function loadSettings(env: Env): Promise<Settings> {
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+/** The stored settings, past the cache. */
+export async function readSettings(env: WorkerEnv): Promise<Settings> {
   const stored = await env.STORE.get<Partial<Settings>>(SETTINGS_KEY, "json");
-  const value = sanitiseSettings({ ...DEFAULT_SETTINGS, ...(stored ?? {}) });
-  cached = { value, at: Date.now() };
-  return value;
+  return sanitiseSettings({ ...DEFAULT_SETTINGS, ...stored });
 }
 
-export async function saveSettings(env: Env, input: Partial<Settings>): Promise<Settings> {
-  const current = await loadSettings(env);
-  const value = sanitiseSettings({ ...current, ...input });
+const settings = new Cached(readSettings, 15_000);
+
+export const resetSettingsCache = () => settings.clear();
+export const loadSettings = (env: WorkerEnv) => settings.get(env);
+
+export async function saveSettings(env: WorkerEnv, input: Partial<Settings>): Promise<Settings> {
+  const value = sanitiseSettings({ ...(await readSettings(env)), ...input });
   await env.STORE.put(SETTINGS_KEY, JSON.stringify(value));
-  cached = { value, at: Date.now() };
+  settings.set(value);
   return value;
 }
 

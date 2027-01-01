@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Ad Block DNS</title>
+    <link rel="icon" href="/icon.svg" />
+    <script type="module" src="/src/ui/app.js"></script>
+  </head>
+  <body>
+    <main id="app" hidden>
+      <header class="bar">
+        <h1 class="brand grow"><img src="/icon.svg" alt="" />Ad Block DNS</h1>
+        <a class="btn" data-variant="ghost" data-size="sm" href="/cdn-cgi/access/logout">Sign out</a>
+      </header>
+
+      <div class="tabs" id="tabs">
+        <div role="tablist" aria-orientation="horizontal" aria-label="Sections">
+          <button type="button" role="tab" id="tab-devices" aria-controls="devices" aria-selected="true">
+            Devices
+          </button>
+          <button type="button" role="tab" id="tab-blocklists" aria-controls="blocklists">Blocklists</button>
+          <button type="button" role="tab" id="tab-allow" aria-controls="allow">Allowlist</button>
+          <button type="button" role="tab" id="tab-deny" aria-controls="deny">Denylist</button>
+          <button type="button" role="tab" id="tab-analytics" aria-controls="analytics" data-analytics>
+            Analytics
+          </button>
+          <button type="button" role="tab" id="tab-logs" aria-controls="logs" data-analytics>Logs</button>
+          <button type="button" role="tab" id="tab-settings" aria-controls="settings">Settings</button>
+        </div>
+
+        <div role="tabpanel" id="devices" aria-labelledby="tab-devices">
+          <div class="card">
+            <header>
+              <h2>Devices</h2>
+              <p>Every device has an address of its own. Nobody else can use the resolver.</p>
+            </header>
+            <section>
+              <form class="bar" id="device-form">
+                <input
+                  class="input grow"
+                  id="device-name"
+                  aria-label="Device name"
+                  placeholder="iphone"
+                  maxlength="32"
+                  pattern="[a-z0-9][a-z0-9\-]*"
+                  title="Lowercase letters, digits and hyphens"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  required
+                />
+                <button class="btn">Add device</button>
+              </form>
+              <div class="item-group" id="device-list"></div>
+            </section>
+          </div>
+          <div class="card">
+            <header>
+              <h2>Test a domain</h2>
+              <p>Shows what the lists say about a name.</p>
+            </header>
+            <section>
+              <form class="bar" id="test-form">
+                <input
+                  class="input grow"
+                  id="test-domain"
+                  aria-label="Domain"
+                  placeholder="stats.g.doubleclick.net"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  required
+                />
+                <button class="btn" data-variant="outline">Check</button>
+              </form>
+              <p class="bar" id="test-result" role="status"></p>
+            </section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="blocklists" aria-labelledby="tab-blocklists" hidden>
+          <div class="card">
+            <header>
+              <h2>Blocklists</h2>
+              <p>Lists update automatically every day.</p>
+              <div class="card-action">
+                <button class="btn" data-variant="outline" data-size="sm" id="refresh-lists">Update now</button>
+              </div>
+            </header>
+            <section><div class="item-group" id="list-list"></div></section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="allow" aria-labelledby="tab-allow" hidden>
+          <div class="card">
+            <header>
+              <h2>Allowlist</h2>
+              <p>Never blocked, including every subdomain, even if a blocklist contains it.</p>
+            </header>
+            <section>
+              <form class="bar" data-add="allow">
+                <input
+                  class="input grow"
+                  aria-label="Domain"
+                  placeholder="example.com"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  required
+                />
+                <button class="btn">Allow</button>
+              </form>
+              <div class="item-group" data-list="allow"></div>
+            </section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="deny" aria-labelledby="tab-deny" hidden>
+          <div class="card">
+            <header>
+              <h2>Denylist</h2>
+              <p>Always blocked, including every subdomain.</p>
+            </header>
+            <section>
+              <form class="bar" data-add="deny">
+                <input
+                  class="input grow"
+                  aria-label="Domain"
+                  placeholder="ads.example.com"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  required
+                />
+                <button class="btn">Block</button>
+              </form>
+              <div class="item-group" data-list="deny"></div>
+            </section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="analytics" aria-labelledby="tab-analytics" hidden>
+          <div class="card">
+            <header>
+              <h2>Queries</h2>
+              <p id="totals"></p>
+              <div class="card-action">
+                <select class="select" id="range" aria-label="Period">
+                  <option value="24">Last 24 hours</option>
+                  <option value="168">Last 7 days</option>
+                  <option value="720">Last 30 days</option>
+                </select>
+              </div>
+            </header>
+            <section>
+              <svg
+                id="chart"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Queries over time"
+              ></svg>
+              <p class="bar muted"><i class="allowed"></i>Allowed <i class="blocked"></i>Blocked</p>
+            </section>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <header><h2>Top blocked</h2></header>
+              <section id="top-blocked"></section>
+            </div>
+            <div class="card">
+              <header><h2>Top allowed</h2></header>
+              <section id="top-allowed"></section>
+            </div>
+            <div class="card">
+              <header><h2>By device</h2></header>
+              <section id="top-devices"></section>
+            </div>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="logs" aria-labelledby="tab-logs" hidden>
+          <div class="card">
+            <header>
+              <h2>Logs</h2>
+              <p>Summed up per hour.</p>
+            </header>
+            <section>
+              <form class="bar" id="logs-form">
+                <input class="input grow" type="search" id="logs-q" aria-label="Domain" placeholder="Search domains" />
+                <select class="select" id="logs-status" aria-label="Status">
+                  <option value="">All</option>
+                  <option value="blocked">Blocked</option>
+                  <option value="allowed">Allowed</option>
+                </select>
+                <button class="btn" data-variant="outline">Search</button>
+              </form>
+              <div class="item-group" id="log-list"></div>
+            </section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="settings" aria-labelledby="tab-settings" hidden>
+          <form class="card" id="settings-form">
+            <header><h2>Settings</h2></header>
+            <section>
+              <div class="field">
+                <label for="blockMode">Blocked queries answer with</label>
+                <select class="select" id="blockMode">
+                  <option value="null-ip">0.0.0.0 / :: (recommended)</option>
+                  <option value="nxdomain">NXDOMAIN</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="upstream">Upstream resolver</label>
+                <select class="select" id="upstream">
+                  <option value="cloudflare">Cloudflare 1.1.1.1</option>
+                  <option value="google">Google 8.8.8.8</option>
+                  <option value="quad9">Quad9</option>
+                  <option value="adguard">AdGuard (unfiltered)</option>
+                </select>
+              </div>
+              <div class="field" data-analytics>
+                <label for="retentionDays">Keep logs for (days)</label>
+                <input class="input" type="number" id="retentionDays" min="1" max="30" />
+              </div>
+              <div class="field" data-orientation="horizontal" data-analytics>
+                <input class="input" type="checkbox" role="switch" id="logAllowed" />
+                <label for="logAllowed">Log allowed queries too</label>
+              </div>
+            </section>
+            <footer><button class="btn">Save</button></footer>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <dialog class="dialog" id="added" aria-labelledby="added-title" aria-describedby="added-text">
+      <div>
+        <header>
+          <h2 id="added-title"></h2>
+          <p id="added-text">This address is the key of the device and is shown only once. It works within a minute.</p>
+        </header>
+        <section>
+          <div class="bar">
+            <input class="input grow" id="address" aria-label="Address" readonly />
+            <button class="btn" type="button" data-variant="outline" id="copy">Copy</button>
+          </div>
+          <p class="muted">
+            iPhone, iPad and Mac: open the profile on the device itself, then install it under Settings → General → VPN
+            &amp; Device Management. Browsers and Windows 11: enter the address as a custom provider for DNS over HTTPS.
+          </p>
+        </section>
+        <footer>
+          <button class="btn" type="button" data-variant="outline" id="copy-profile">Copy profile link</button>
+          <a class="btn" id="profile">Install profile</a>
+        </footer>
+        <button type="button" id="close" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="alert-dialog" id="ask" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text">
+      <form method="dialog">
+        <header>
+          <h2 id="ask-title"></h2>
+          <p id="ask-text">It then resolves no names until you remove its profile.</p>
+        </header>
+        <footer>
+          <button class="btn" data-variant="outline" value="">Cancel</button>
+          <button class="btn" data-variant="destructive" value="yes">Remove</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <ol id="toaster" class="toaster" role="list" aria-label="Notifications"></ol>
+  </body>
+</html>

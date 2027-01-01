@@ -4,6 +4,7 @@
  */
 
 export const TYPE_A = 1;
+export const TYPE_CNAME = 5;
 export const TYPE_AAAA = 28;
 export const TYPE_HTTPS = 65;
 
@@ -56,6 +57,40 @@ export function parseQuestion(message: Uint8Array): DnsQuestion {
   if (name.length > MAX_NAME_LENGTH) throw new DnsParseError("name too long");
 
   return { id, name, type: view.getUint16(offset), questionEnd: offset + 4 };
+}
+
+/** Reads a name, which can point to an earlier one, and where the next field starts. */
+function readName(view: DataView, start: number): { name: string; end: number } {
+  const labels: string[] = [];
+  let offset = start;
+  let end = 0;
+  for (let jumps = 0; ;) {
+    const length = view.getUint8(offset);
+    if (length >= 0xc0) {
+      end ||= offset + 2;
+      if (++jumps > 32) throw new DnsParseError("compression loop");
+      offset = view.getUint16(offset) & 0x3fff;
+    } else if (length === 0) {
+      return { name: labels.join(".").toLowerCase(), end: end || offset + 1 };
+    } else {
+      labels.push(String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset + offset + 1, length)));
+      offset += 1 + length;
+    }
+  }
+}
+
+/** The names that an answer redirects to. Trackers hide behind them on a subdomain of the page (CNAME cloaking). */
+export function parseAliases(message: Uint8Array): string[] {
+  const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+  const aliases: string[] = [];
+  let offset = HEADER_LENGTH;
+  for (let left = view.getUint16(4); left > 0; left--) offset = readName(view, offset).end + 4;
+  for (let left = view.getUint16(6); left > 0; left--) {
+    const { end } = readName(view, offset);
+    if (view.getUint16(end) === TYPE_CNAME) aliases.push(readName(view, end + 10).name);
+    offset = end + 10 + view.getUint16(end + 8);
+  }
+  return aliases;
 }
 
 export type BlockMode = "null-ip" | "nxdomain";
