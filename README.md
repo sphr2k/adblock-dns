@@ -5,18 +5,20 @@ Private DNS over HTTPS with blocklists on Cloudflare Workers, with a dashboard. 
 - **Devices:** each has an address of its own, `/dns-query/<key>` with six letters and digits, and an Apple configuration profile. The Worker stores only the hash of a key and answers nobody else.
 - **Blocklists:** HaGeZi Multi PRO and OISD big by default, more in [`catalog.json`](src/catalog.json). The cron trigger downloads the enabled lists, sorts them and stores them in KV. A running Worker keeps them in memory, about 9 MB for the two.
 - **Blocking:** a listed domain with all its subdomains, and names that redirect to one (CNAME cloaking). The allowlist wins over everything.
+- **Connection:** the dashboard shows whether the browser uses the resolver, and as which device. It looks up a random name under `adblock-dns.test` and asks the Worker who did that.
 - **Queries are not stored.** Analytics and logs need a D1 database as binding `DB`. Without it, the dashboard hides them.
 
 What differs from upstream: keys for devices, OISD, lists built by the Worker instead of GitHub Pages, CNAME cloaking, and a dashboard with [Basecoat](https://basecoatui.com).
 
 ## Bindings
 
-| Name             | Type         |                                                                   |
-| ---------------- | ------------ | ----------------------------------------------------------------- |
-| `STORE`          | KV namespace | Lists, settings and devices                                       |
-| `ADMIN_PASSWORD` | Secret       | Login of the dashboard. Long and random, attempts are not limited |
-| `ASSETS`         | Assets       | Dashboard                                                         |
-| `DB`             | D1, optional | Analytics and logs                                                |
+| Name            | Type         |                                       |
+| --------------- | ------------ | ------------------------------------- |
+| `STORE`         | KV namespace | Lists, settings and devices           |
+| `ACCESS_AUD`    | Text         | Audience of the Access application    |
+| `ACCESS_ISSUER` | Text         | `https://<team>.cloudflareaccess.com` |
+| `ASSETS`        | Assets       | Dashboard                             |
+| `DB`            | D1, optional | Analytics and logs                    |
 
 Add a daily cron trigger, and keep invocation logs off: the path of a query contains the key of the device.
 

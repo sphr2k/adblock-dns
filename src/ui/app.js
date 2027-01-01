@@ -110,7 +110,49 @@ const panels = {
   settings: renderSettings,
 };
 
+/** Name of the device whose address this browser uses for DNS. */
+async function findConnection() {
+  // KV can take a moment, so a miss gets a second try with a new name.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const id = crypto.randomUUID();
+    // The name does not exist. Only the lookup matters.
+    await fetch(`https://${id}.adblock-dns.test/`, { signal: AbortSignal.timeout(5000) }).catch(() => {});
+    const { device } = await api("GET", `/api/probe?id=${id}`);
+    if (device) return device;
+  }
+  return null;
+}
+
+function showConnection(state, title, text) {
+  $("connection").dataset.state = state;
+  $("connection").querySelector("h2").textContent = title;
+  $("connection").querySelector("p").textContent = text;
+}
+
+let checking = false;
+async function renderConnection() {
+  if (checking) return;
+  checking = true;
+  try {
+    const device = await findConnection();
+    if (device) showConnection("on", "This device is using Ad Block DNS.", `It is connected as “${device}”.`);
+    else {
+      showConnection(
+        "off",
+        "This device is not using Ad Block DNS.",
+        "Install a profile, or turn off secure DNS in the browser if it uses a provider of its own.",
+      );
+    }
+  } catch (error) {
+    showConnection("", "The connection could not be checked.", error.message);
+  } finally {
+    checking = false;
+  }
+}
+showConnection("", "Checking the connection…", "");
+
 async function renderDevices() {
+  void renderConnection();
   const names = await api("GET", "/api/devices");
   fill(
     $("device-list"),
@@ -268,6 +310,11 @@ $("tabs").addEventListener("click", (event) => {
   const name = tab.getAttribute("aria-controls");
   history.replaceState(null, "", `#${name}`);
   void run(null, panels[name]);
+});
+
+// Back from the system settings, the profile can be there or gone.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("app").hidden && !$("devices").hidden) void renderConnection();
 });
 
 onSubmit($("device-form"), async () => {

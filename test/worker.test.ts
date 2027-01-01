@@ -125,6 +125,19 @@ describe("DNS-over-HTTPS", () => {
     expect(env.STORE.data.get("devices")).not.toContain(key);
   });
 
+  it("tells the dashboard which device looked up its test name", async () => {
+    const { env, ask } = await seededEnv();
+    const id = crypto.randomUUID();
+    const probe = async () =>
+      (await call(env, `/api/probe?id=${id}`, { headers: { "cf-access-jwt-assertion": await signToken() } })).json();
+    expect(await probe()).toEqual({ device: null });
+    expect((await ask(`${id}.adblock-dns.test`, "/dns-query/wrong1")).status).toBe(403);
+    expect(await probe()).toEqual({ device: null });
+    expect((await ask(`${id}.adblock-dns.test`)).body[3]! & 15).toBe(3);
+    expect(await probe()).toEqual({ device: "iphone" });
+    expect(fetchMock).not.toHaveBeenCalledWith("https://cloudflare-dns.com/dns-query", expect.anything());
+  });
+
   it("rejects bad requests", async () => {
     const { env, key } = await seededEnv();
     expect((await call(env, `/dns-query/${key}`)).status).toBe(400);

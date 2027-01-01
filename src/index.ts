@@ -7,6 +7,7 @@ import type { WorkerEnv } from "./env";
 import { decide, decideAliases } from "./filter";
 import { fetchMissingLists, getListMeta, refreshLists } from "./lists-store";
 import { buildMobileConfig } from "./mobileconfig";
+import { findProbe, noteProbe } from "./probe";
 import { loadSettings, readSettings, saveSettings, type Settings, UPSTREAMS } from "./settings";
 import { flush, pruneOldStats, recentLogs, StatsBuffer, summary } from "./stats";
 
@@ -54,6 +55,12 @@ async function handleDnsQuery(request: Request, url: URL, env: WorkerEnv, ctx: E
   } catch (error) {
     if (error instanceof DnsParseError) return new Response(error.message, { status: 400 });
     throw error;
+  }
+
+  if (await noteProbe(env, question.name, device)) {
+    return new Response(buildBlockedResponse(message, question, "nxdomain"), {
+      headers: { "content-type": DNS_MESSAGE, "cache-control": "no-store" },
+    });
   }
 
   const settings = await loadSettings(env);
@@ -138,6 +145,8 @@ async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Re
     case "DELETE /api/devices":
       await removeDevice(env, url.searchParams.get("name") ?? "");
       return json({ ok: true });
+    case "GET /api/probe":
+      return json({ device: await findProbe(env, url.searchParams.get("id") ?? "") });
     case "GET /api/lists": {
       const meta = await getListMeta(env);
       return json(catalog.map((l) => ({ ...l, meta: meta[l.id] ?? null })));
