@@ -75,13 +75,13 @@ export const badge = (label, variant) => el("span", { class: "badge", "data-vari
  * Basecoat's item. `accent` colors its edge, `aside` is a second text at the end: [title, text].
  * Every text is a string or a list of nodes.
  */
-export function item({ media, title, text, details, aside, actions = [], accent, size = "sm", variant }) {
+export function item({ media, title, text, details, aside, actions = [], accent, size = "sm" }) {
   const list = (value) => (Array.isArray(value) ? value : [value]);
   const section = (heading, ...texts) =>
     el("section", {}, el("h3", {}, ...list(heading)), ...texts.filter(Boolean).map((t) => el("p", {}, ...list(t))));
   return el(
     "li",
-    { class: "item", "data-size": size, "data-variant": variant, "data-accent": accent },
+    { class: "item", "data-size": size, "data-variant": "outline", "data-accent": accent },
     ...(media ? [el("figure", {}, media)] : []),
     section(title, text, details),
     ...(aside ? [section(...aside)] : []),

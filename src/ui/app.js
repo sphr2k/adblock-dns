@@ -156,7 +156,7 @@ async function removeDevice(name) {
 }
 
 /** One list with what is known about it. */
-function listItem({ id, name, description, website, meta }, action, variant) {
+function listItem({ id, name, description, website, meta }, action) {
   const state = meta
     ? `${number(meta.count)} entries • Updated ${ago(Date.parse(meta.updatedAt))}`
     : "Not downloaded yet";
@@ -166,7 +166,6 @@ function listItem({ id, name, description, website, meta }, action, variant) {
     details: [el("a", { href: website, target: "_blank", rel: "noreferrer" }, website.slice(8)), ` • ${state}`],
     actions: [action],
     accent: settings.lists.includes(id) ? "primary" : undefined,
-    variant,
   });
 }
 
@@ -208,7 +207,7 @@ function renderPicker() {
         renderPicker();
       };
       const action = button(active ? "Remove" : "Add", change, active ? "destructive" : "primary");
-      return listItem(list, action, "outline");
+      return listItem(list, action);
     });
   fill($("picker-list"), rows, "Nothing found.");
 }
@@ -278,7 +277,7 @@ async function renderAnalytics() {
     fill(
       $(id),
       rows.map(({ name, hits }) =>
-        item({ ...describe(name), actions: [el("span", { class: "muted" }, number(hits))] }),
+        item({ size: "xs", ...describe(name), actions: [el("span", { class: "muted" }, number(hits))] }),
       ),
       "No data yet.",
     );
@@ -337,6 +336,7 @@ function logItem(row) {
   const time = el("time", { title: new Date(row.at).toLocaleString() }, ago(row.at));
   if (row.hits > 1) time.append(` · ${number(row.hits)}×`);
   const node = item({
+    size: "xs",
     media: favicon(rootDomain(row.domain)),
     title: domainName(row.domain),
     text: row.reason && reasonName(row.reason),
@@ -420,7 +420,7 @@ onSubmit($("test-form"), async () => {
   const verdict = await api("GET", `/api/test?domain=${encodeURIComponent($("test-domain").value)}`);
   const why = verdict.reason ? `${reasonName(verdict.list ?? verdict.reason)}, rule ${verdict.rule}` : "on no list";
   const answer = verdict.blocked ? badge("Blocked", "destructive") : badge("Allowed", "secondary");
-  $("test-result").hidden = false;
+  $("test-result").parentElement.hidden = false;
   fill($("test-result"), [item({ title: verdict.domain, text: why, actions: [answer] })]);
 });
 

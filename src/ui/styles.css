@@ -39,7 +39,6 @@ main {
   gap: 1rem;
 }
 [role="tabpanel"],
-.card > section,
 .dialog > div > section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

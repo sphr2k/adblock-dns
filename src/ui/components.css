@@ -48,38 +48,13 @@
     --item-accent: var(--destructive);
   }
 
-  /* Card with an item group: the items go from edge to edge. */
-  .card:has(> .item-group) > .item-group {
-    gap: 0;
-  }
-  .card:has(> .item-group:last-child),
-  .card:has(> .item-group + [hidden]:last-child) {
-    padding-bottom: 0;
-  }
-  .card > .item-group > .item {
-    flex-wrap: nowrap;
-    padding-inline: 1.5rem;
-    border-width: 1px 0 0;
-    border-color: var(--border);
-    border-radius: 0;
-  }
-  .card > .item-group > .empty {
-    padding: 1.5rem;
-    border-top: 1px solid var(--border);
-    border-radius: 0;
-  }
   /* A menu can be taller than the rest of the card. */
-  .card:has(> .item-group .dropdown-menu) {
+  .card:has(.dropdown-menu) {
     overflow: visible;
-  }
-  .card:has(> .item-group .dropdown-menu) > .item-group:not(:has(+ :not([hidden]))) > .item:last-child {
-    border-end-start-radius: var(--radius-xl);
   }
 
   /* Favicon */
-  .favicon {
-    width: 1rem;
-    height: 1rem;
+  .item > figure > .favicon {
     object-fit: contain;
   }
   .favicon[data-state="missing"] {
@@ -89,51 +64,25 @@
   .dark .favicon {
     filter: drop-shadow(0 0 1px var(--muted-foreground));
   }
-  .item[data-size] > figure:has(> .favicon) {
-    width: 1rem;
-    height: 1rem;
-    overflow: visible;
-    border-radius: 0;
-    align-self: center;
-    translate: none;
-  }
 
-  /* Stat: a card with one number. */
+  /* Stat: a card whose title is a number. */
   .stat-group {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
   }
-  .card.stat {
-    flex-direction: column-reverse;
-    justify-content: flex-end;
-    gap: 0;
-    padding: 1.25rem 0.5rem;
+  .stat > header {
     text-align: center;
   }
-  .stat > dt {
-    color: var(--muted-foreground);
-  }
-  .stat > dd {
-    margin: 0;
-    font-size: 1.75rem;
-    font-weight: 600;
-    line-height: 1.3;
+  .card.stat[data-size] > header > h2 {
+    font-size: 1.5rem;
     font-variant-numeric: tabular-nums;
   }
-  .stat[data-variant="destructive"] > dd {
+  .stat[data-variant="destructive"] > header > h2 {
     color: var(--destructive);
   }
-  .stat[data-variant="muted"] > dd {
+  .stat[data-variant="muted"] > header > h2 {
     color: var(--muted-foreground);
-  }
-  @media (max-width: 40rem) {
-    .stat-group {
-      gap: 0.5rem;
-    }
-    .stat > dd {
-      font-size: 1.25rem;
-    }
   }
 
   /* Status dot */

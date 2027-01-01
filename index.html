@@ -58,7 +58,7 @@
                 <button class="btn">Add device</button>
               </form>
             </section>
-            <ol class="item-group" id="device-list"></ol>
+            <section><ol class="item-group" id="device-list"></ol></section>
           </div>
           <div class="card">
             <header>
@@ -79,7 +79,7 @@
                 <button class="btn" data-variant="outline">Check</button>
               </form>
             </section>
-            <ol class="item-group" id="test-result" role="status" hidden></ol>
+            <section hidden><ol class="item-group" id="test-result" role="status"></ol></section>
           </div>
         </div>
 
@@ -92,7 +92,7 @@
                 <button class="btn" data-variant="outline" data-size="sm" id="refresh-lists">Update now</button>
               </div>
             </header>
-            <ol class="item-group" id="list-list"></ol>
+            <section><ol class="item-group" id="list-list"></ol></section>
             <footer><button class="btn" type="button" data-size="sm" id="add-list">Add a blocklist</button></footer>
           </div>
           <div class="card">
@@ -100,7 +100,7 @@
               <h2>Native tracking</h2>
               <p>Blocks what the makers of devices collect at the level of the operating system.</p>
             </header>
-            <ol class="item-group" id="native-list"></ol>
+            <section><ol class="item-group" id="native-list"></ol></section>
             <footer><button class="btn" type="button" data-size="sm" id="add-native">Add</button></footer>
           </div>
         </div>
@@ -124,7 +124,7 @@
                 <button class="btn">Allow</button>
               </form>
             </section>
-            <ol class="item-group" data-list="allow"></ol>
+            <section><ol class="item-group" data-list="allow"></ol></section>
           </div>
         </div>
 
@@ -147,7 +147,7 @@
                 <button class="btn">Block</button>
               </form>
             </section>
-            <ol class="item-group" data-list="deny"></ol>
+            <section><ol class="item-group" data-list="deny"></ol></section>
           </div>
         </div>
 
@@ -163,20 +163,26 @@
               <option value="2160">Last 3 months</option>
             </select>
           </div>
-          <dl class="stat-group">
-            <div class="card stat">
-              <dt>queries</dt>
-              <dd id="total">–</dd>
+          <div class="stat-group">
+            <div class="card stat" data-size="sm">
+              <header>
+                <h2 id="total">–</h2>
+                <p>queries</p>
+              </header>
             </div>
-            <div class="card stat" data-variant="destructive">
-              <dt>blocked queries</dt>
-              <dd id="blocked">–</dd>
+            <div class="card stat" data-size="sm" data-variant="destructive">
+              <header>
+                <h2 id="blocked">–</h2>
+                <p>blocked queries</p>
+              </header>
             </div>
-            <div class="card stat" data-variant="muted">
-              <dt>of queries blocked</dt>
-              <dd id="share">–</dd>
+            <div class="card stat" data-size="sm" data-variant="muted">
+              <header>
+                <h2 id="share">–</h2>
+                <p>of queries blocked</p>
+              </header>
             </div>
-          </dl>
+          </div>
           <div class="card">
             <header>
               <h2>Queries</h2>
@@ -200,35 +206,35 @@
                 <h2>Resolved domains</h2>
                 <p>Allowed, because no list contains them or the allowlist does.</p>
               </header>
-              <ol class="item-group" id="top-allowed"></ol>
+              <section><ol class="item-group" id="top-allowed"></ol></section>
             </div>
             <div class="card">
               <header>
                 <h2>Blocked domains</h2>
                 <p>Blocked by a blocklist or the denylist.</p>
               </header>
-              <ol class="item-group" id="top-blocked"></ol>
+              <section><ol class="item-group" id="top-blocked"></ol></section>
             </div>
             <div class="card">
               <header>
                 <h2>Reasons for blocking</h2>
                 <p>The lists that blocked the most queries.</p>
               </header>
-              <ol class="item-group" id="top-reasons"></ol>
+              <section><ol class="item-group" id="top-reasons"></ol></section>
             </div>
             <div class="card">
               <header>
                 <h2>Devices</h2>
                 <p>Devices making the queries.</p>
               </header>
-              <ol class="item-group" id="top-devices"></ol>
+              <section><ol class="item-group" id="top-devices"></ol></section>
             </div>
             <div class="card">
               <header>
                 <h2>Root domains</h2>
                 <p>All queries for a domain and its subdomains.</p>
               </header>
-              <ol class="item-group" id="top-roots"></ol>
+              <section><ol class="item-group" id="top-roots"></ol></section>
             </div>
           </div>
         </div>
@@ -290,7 +296,7 @@
                 </button>
               </form>
             </section>
-            <ol class="item-group" id="log-list"></ol>
+            <section><ol class="item-group" id="log-list"></ol></section>
             <footer id="logs-footer" hidden>
               <button class="btn" type="button" data-variant="outline" data-size="sm" id="logs-more">Load more</button>
             </footer>
@@ -301,22 +307,24 @@
           <form class="card" id="settings-form">
             <header><h2>Settings</h2></header>
             <section>
-              <div class="field">
-                <label for="blockMode">Blocked queries answer with</label>
-                <select class="select" id="blockMode">
-                  <option value="null-ip">0.0.0.0 / :: (recommended)</option>
-                  <option value="nxdomain">NXDOMAIN</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="upstream">Upstream resolver</label>
-                <select class="select" id="upstream">
-                  <option value="cloudflare">Cloudflare 1.1.1.1</option>
-                  <option value="google">Google 8.8.8.8</option>
-                  <option value="quad9">Quad9</option>
-                  <option value="adguard">AdGuard (unfiltered)</option>
-                </select>
-              </div>
+              <fieldset class="fieldset">
+                <div class="field">
+                  <label for="blockMode">Blocked queries answer with</label>
+                  <select class="select" id="blockMode">
+                    <option value="null-ip">0.0.0.0 / :: (recommended)</option>
+                    <option value="nxdomain">NXDOMAIN</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="upstream">Upstream resolver</label>
+                  <select class="select" id="upstream">
+                    <option value="cloudflare">Cloudflare 1.1.1.1</option>
+                    <option value="google">Google 8.8.8.8</option>
+                    <option value="quad9">Quad9</option>
+                    <option value="adguard">AdGuard (unfiltered)</option>
+                  </select>
+                </div>
+              </fieldset>
             </section>
             <footer><button class="btn">Save</button></footer>
           </form>
