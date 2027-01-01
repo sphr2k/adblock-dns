@@ -1,18 +1,17 @@
 import { checkPassword, clearSessionCookie, createSessionCookie, isAuthenticated } from "./auth";
 import catalog from "./catalog.json";
-import dashboardHtml from "./dashboard.html";
-import { base64UrlDecode, buildBlockedResponse, DnsParseError, parseQuestion } from "./dns";
+import { addDevice, findDevice, listDevices, removeDevice } from "./devices";
+import { base64UrlDecode, buildBlockedResponse, DnsParseError, parseAliases, parseQuestion } from "./dns";
 import { normaliseDomain } from "./domain-list";
-import type { Env } from "./env";
-import { decide } from "./filter";
-import { getListMeta, refreshLists } from "./lists-store";
+import type { WorkerEnv } from "./env";
+import { decide, decideAliases } from "./filter";
+import { fetchMissingLists, getListMeta, refreshLists } from "./lists-store";
 import { buildMobileConfig } from "./mobileconfig";
-import { loadSettings, saveSettings, type Settings, UPSTREAMS } from "./settings";
+import { loadSettings, readSettings, saveSettings, type Settings, UPSTREAMS } from "./settings";
 import { flush, pruneOldStats, recentLogs, StatsBuffer, summary } from "./stats";
 
 const DNS_MESSAGE = "application/dns-message";
 const MAX_DNS_MESSAGE = 4096;
-const DEVICE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 const stats = new StatsBuffer();
 
@@ -23,13 +22,6 @@ const json = (data: unknown, init: ResponseInit = {}) =>
   });
 
 const errorJson = (status: number, error: string) => json({ error }, { status });
-
-function deviceFromPath(pathname: string): string | null {
-  const rest = pathname.slice("/dns-query".length).replace(/^\/+|\/+$/g, "");
-  if (rest === "") return "default";
-  const device = decodeURIComponent(rest).toLowerCase();
-  return DEVICE_RE.test(device) ? device : null;
-}
 
 async function readDnsMessage(request: Request, url: URL): Promise<Uint8Array | null> {
   if (request.method === "GET") {
@@ -49,9 +41,9 @@ async function readDnsMessage(request: Request, url: URL): Promise<Uint8Array | 
   return null;
 }
 
-async function handleDnsQuery(request: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const device = deviceFromPath(url.pathname);
-  if (!device) return new Response("Invalid device name", { status: 400 });
+async function handleDnsQuery(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+  const device = await findDevice(env, url.pathname.slice("/dns-query/".length));
+  if (!device) return new Response("Unknown device", { status: 403 });
 
   const message = await readDnsMessage(request, url);
   if (!message) return new Response("Expected an RFC 8484 DNS query", { status: 400 });
@@ -65,7 +57,21 @@ async function handleDnsQuery(request: Request, url: URL, env: Env, ctx: Executi
   }
 
   const settings = await loadSettings(env);
-  const verdict = await decide(env, question.name, settings);
+  let verdict = await decide(env, question.name, settings);
+  let answer: Uint8Array | undefined;
+  let maxAge = "";
+
+  if (!verdict.blocked) {
+    const upstream = await fetch(UPSTREAMS[settings.upstream], {
+      method: "POST",
+      headers: { "content-type": DNS_MESSAGE, accept: DNS_MESSAGE },
+      body: message,
+    });
+    if (!upstream.ok) return new Response("Upstream error", { status: 502 });
+    answer = new Uint8Array(await upstream.arrayBuffer());
+    maxAge = upstream.headers.get("cache-control") ?? "max-age=60";
+    if (!verdict.reason) verdict = await decideAliases(env, parseAliases(answer), settings);
+  }
 
   if (env.DB) {
     stats.record(
@@ -81,39 +87,28 @@ async function handleDnsQuery(request: Request, url: URL, env: Env, ctx: Executi
     if (stats.shouldFlush()) ctx.waitUntil(flush(env.DB, stats).catch((e) => console.error("stats flush", e)));
   }
 
-  if (verdict.blocked) {
-    return new Response(buildBlockedResponse(message, question, settings.blockMode), {
-      headers: { "content-type": DNS_MESSAGE, "cache-control": "max-age=300" },
-    });
-  }
-
-  const upstream = await fetch(UPSTREAMS[settings.upstream], {
-    method: "POST",
-    headers: { "content-type": DNS_MESSAGE, accept: DNS_MESSAGE },
-    body: message,
-  });
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: {
-      "content-type": upstream.headers.get("content-type") ?? DNS_MESSAGE,
-      "cache-control": upstream.headers.get("cache-control") ?? "max-age=60",
-    },
-  });
+  return verdict.blocked || !answer
+    ? new Response(buildBlockedResponse(message, question, settings.blockMode), {
+        headers: { "content-type": DNS_MESSAGE, "cache-control": "max-age=300" },
+      })
+    : new Response(answer, { headers: { "content-type": DNS_MESSAGE, "cache-control": maxAge } });
 }
 
-function handleMobileConfig(url: URL): Response {
-  const device = (url.searchParams.get("device") ?? "iphone").toLowerCase();
-  if (!DEVICE_RE.test(device)) return new Response("Invalid device name", { status: 400 });
-  const serverUrl = `${url.origin}/dns-query/${device}`;
-  return new Response(buildMobileConfig(serverUrl, device, url.hostname), {
+/** The key in the link is the login: a device installs its profile without the password. */
+async function handleMobileConfig(url: URL, env: WorkerEnv): Promise<Response> {
+  const key = url.searchParams.get("key") ?? "";
+  const device = await findDevice(env, key);
+  if (!device) return new Response("Unknown device", { status: 403 });
+  return new Response(buildMobileConfig(`${url.origin}/dns-query/${key}`, device, url.hostname), {
     headers: {
       "content-type": "application/x-apple-aspen-config",
       "content-disposition": `attachment; filename="adblock-dns-${device}.mobileconfig"`,
+      "cache-control": "no-store",
     },
   });
 }
 
-async function handleApi(request: Request, url: URL, env: Env): Promise<Response> {
+async function handleApi(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
   const route = `${request.method} ${url.pathname}`;
 
   if (route === "POST /api/login") {
@@ -132,22 +127,32 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
     case "GET /api/session":
       return json({ ok: true, analytics: Boolean(env.DB) });
     case "GET /api/settings":
-      return json(await loadSettings(env));
+      return json(await readSettings(env));
     case "PUT /api/settings": {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       if (!body || typeof body !== "object") return errorJson(400, "Expected a JSON object");
-      return json(await saveSettings(env, body as Partial<Settings>));
+      const saved = await saveSettings(env, body as Partial<Settings>);
+      await fetchMissingLists(env, saved.lists);
+      return json(saved);
     }
+    case "GET /api/devices":
+      return json(await listDevices(env));
+    case "POST /api/devices": {
+      const body = (await request.json().catch(() => ({}))) as { name?: unknown };
+      // The first device finds a filter.
+      await fetchMissingLists(env, (await readSettings(env)).lists);
+      const key = await addDevice(env, body.name);
+      return key ? json({ key }) : errorJson(400, "This name is invalid or taken");
+    }
+    case "DELETE /api/devices":
+      await removeDevice(env, url.searchParams.get("name") ?? "");
+      return json({ ok: true });
     case "GET /api/lists": {
       const meta = await getListMeta(env);
       return json(catalog.map((l) => ({ ...l, meta: meta[l.id] ?? null })));
     }
     case "POST /api/lists/refresh":
-      try {
-        return json(await refreshLists(env));
-      } catch (error) {
-        return errorJson(502, error instanceof Error ? error.message : String(error));
-      }
+      return json(await refreshLists(env, (await readSettings(env)).lists));
     case "GET /api/test": {
       const domain = normaliseDomain(url.searchParams.get("domain") ?? "");
       if (!domain) return errorJson(400, "Invalid domain");
@@ -181,21 +186,9 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/dns-query" || url.pathname.startsWith("/dns-query/")) {
-        return await handleDnsQuery(request, url, env, ctx);
-      }
-      if (url.pathname === "/apple.mobileconfig") return handleMobileConfig(url);
+      if (url.pathname.startsWith("/dns-query/")) return await handleDnsQuery(request, url, env, ctx);
+      if (url.pathname === "/apple.mobileconfig") return await handleMobileConfig(url, env);
       if (url.pathname.startsWith("/api/")) return await handleApi(request, url, env);
-      if (url.pathname === "/" && request.method === "GET") {
-        return new Response(dashboardHtml, {
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "content-security-policy":
-              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
-            "x-frame-options": "DENY",
-          },
-        });
-      }
       return new Response("Not found", { status: 404 });
     } catch (error) {
       console.error(error);
@@ -203,16 +196,12 @@ export default {
     }
   },
 
-  async scheduled(_event, env, ctx): Promise<void> {
-    ctx.waitUntil(
-      (async () => {
-        const result = await refreshLists(env);
-        console.log("lists refreshed", JSON.stringify(result));
-        if (env.DB) {
-          await flush(env.DB, stats);
-          await pruneOldStats(env.DB, (await loadSettings(env)).retentionDays);
-        }
-      })(),
-    );
+  async scheduled(_event, env): Promise<void> {
+    const settings = await readSettings(env);
+    console.log("lists refreshed", JSON.stringify(await refreshLists(env, settings.lists)));
+    if (env.DB) {
+      await flush(env.DB, stats);
+      await pruneOldStats(env.DB, settings.retentionDays);
+    }
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<WorkerEnv>;

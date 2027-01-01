@@ -1,5 +1,5 @@
 import { matchesList, matchesSet } from "./domain-list";
-import type { Env } from "./env";
+import type { WorkerEnv } from "./env";
 import { getList } from "./lists-store";
 import type { Settings } from "./settings";
 
@@ -20,7 +20,7 @@ function asSet(values: string[]): Set<string> {
 }
 
 /** Allowlist wins over everything, then the denylist, then enabled blocklists. */
-export async function decide(env: Env, domain: string, settings: Settings): Promise<Verdict> {
+export async function decide(env: WorkerEnv, domain: string, settings: Settings): Promise<Verdict> {
   const allowed = matchesSet(domain, asSet(settings.allow));
   if (allowed) return { blocked: false, reason: "allowlist", rule: allowed };
 
@@ -30,6 +30,15 @@ export async function decide(env: Env, domain: string, settings: Settings): Prom
   for (const id of settings.lists) {
     const rule = matchesList(domain, await getList(env, id));
     if (rule) return { blocked: true, reason: "blocklist", rule, list: id };
+  }
+  return { blocked: false, reason: null };
+}
+
+/** Decides about a name and then about those that its answer redirects to. An allowed name may redirect anywhere. */
+export async function decideAliases(env: WorkerEnv, aliases: string[], settings: Settings): Promise<Verdict> {
+  for (const alias of aliases) {
+    const verdict = await decide(env, alias, settings);
+    if (verdict.reason) return verdict;
   }
   return { blocked: false, reason: null };
 }

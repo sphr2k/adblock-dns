@@ -1,4 +1,4 @@
-import type { Env } from "../src/env";
+import type { WorkerEnv } from "../src/env";
 
 /** In-memory stand-in for the parts of KVNamespace the Worker uses. */
 export class MemoryKV {
@@ -12,19 +12,18 @@ export class MemoryKV {
     return type === "json" ? JSON.parse(value) : value;
   }
 
-  async put(key: string, value: string | ArrayBuffer): Promise<void> {
+  async put(key: string, value: string | Uint8Array): Promise<void> {
     this.puts++;
     this.data.set(key, typeof value === "string" ? value : new TextDecoder().decode(value));
   }
 }
 
-export function makeEnv(overrides: Partial<Env> = {}): Env & { STORE: MemoryKV } {
+export function makeEnv(overrides: Partial<WorkerEnv> = {}): WorkerEnv & { STORE: MemoryKV } {
   return {
     STORE: new MemoryKV(),
-    LISTS_BASE_URL: "https://lists.test/lists",
     ADMIN_PASSWORD: "hunter2",
     ...overrides,
-  } as unknown as Env & { STORE: MemoryKV };
+  } as unknown as WorkerEnv & { STORE: MemoryKV };
 }
 
 export const ctx = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropCoveredSubdomains, parseList } from "../scripts/build-lists.mjs";
+import { dropCoveredSubdomains, parseList } from "../src/build-list";
 
 describe("parseList", () => {
   it("parses domain lists with comments and wildcards", () => {
