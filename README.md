@@ -22,10 +22,9 @@ Add a daily cron trigger, and keep invocation logs off: the path of a query cont
 
 ## Login
 
-[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) does the OIDC login for the dashboard. The Worker verifies its token and has no password of its own. It needs two applications:
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) does the OIDC login for the dashboard. The Worker verifies its token and has no password of its own. It needs a self-hosted application for the hostname with the policy of the people who may sign in. Its audience is `ACCESS_AUD`.
 
-- The hostname, with the policy of the people who may sign in. Its audience is `ACCESS_AUD`.
-- `/dns-query` and `/apple.mobileconfig`, with a bypass for everyone. Devices cannot sign in, their key is in the address.
+Devices cannot sign in, their key is in the address. Make `/dns-query/*` and `/apple.mobileconfig` public with [path overrides](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public).
 
 ## Development
 
